@@ -39,10 +39,18 @@ Keyboard fallback: `A/D` or `←/→` to steer, `W/↑` to accelerate, `S/↓` t
 - `sw.js` + `manifest.webmanifest`: installable controller shell and basic same-origin asset cache.
 - `.github/workflows/pages.yml`: static GitHub Pages deployment.
 
-## Known first-version limits
+## Runtime and compatibility notes
 
 - PeerJS's default public broker is used for free signaling. It is a convenience dependency and may be rate-limited or unavailable.
 - Direct peer-to-peer WebRTC can fail on symmetric NATs, corporate networks, or restrictive firewalls without TURN. The UI reports failures instead of claiming a false connection.
-- This is a procedural low-poly sports car and traffic scene (no external paid models/assets).
+- The supplied GMC Sierra GLB is loaded as the player vehicle; a built-in procedural vehicle is used only as a fallback if the model asset fails to load.
 - Mobile controller requires internet access to reach the hosted page and signaling broker. On the same Wi-Fi, local hosting is possible, but phone browsers generally require HTTPS for PWA installation and some APIs.
-- For production hardening, configure a trusted TURN server, pin CDN dependencies locally, add telemetry messages, and run browser-device QA across target devices.
+- For production hardening, configure a trusted TURN server, pin CDN dependencies locally, and run browser-device QA across target devices. This package has passed JavaScript syntax checks; a real phone-to-laptop pairing session has not been physically tested in this environment.
+
+
+## Upgrade notes
+- Player vehicle: supplied `assets/gmc_sierra.glb` model (with a procedural fallback if the model cannot load).
+- Visuals: refreshed cockpit HUD, road markings, roadside scenery, chase camera, and polished menus.
+- Remote: redesigned for landscape orientation; portrait view shows a rotate prompt. Some browsers only permit orientation lock after a user gesture, so rotate the phone manually if the browser does not lock automatically.
+- Audio: synthesized engine tone and collision effect using Web Audio; tap **START ENGINE** to enable audio.
+- The game requires internet for its CDN-hosted Three.js/PeerJS/QR/font assets and free WebRTC signaling. The phone sends inputs directly to the game over WebRTC after pairing.
