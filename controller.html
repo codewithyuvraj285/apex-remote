@@ -1,28 +1,39 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#090305"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="css/controller.css"><title>APEX — Controller</title></head>
-<body><main class="remote-app">
-<header><div class="brand"><img src="assets/apex-logo.png" alt="Apex logo"></div><div class="connection"><i id="status-dot"></i><span id="status-text">CONNECTING</span></div></header>
-<div class="rotate-hint"><span>↻</span><b>ROTATE TO LANDSCAPE</b><small>Turn your phone sideways to use the APEX controller.</small></div>
-<section class="console">
-  <div class="console-side left-side">
-    <div class="console-label">DIRECTION</div>
-    <div class="dpad">
-      <button class="console-key dpad-left" data-control="left" aria-label="Steer left">◀</button>
-      <div class="dpad-center">APEX</div>
-      <button class="console-key dpad-right" data-control="right" aria-label="Steer right">▶</button>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#10070a"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="css/controller.css">
+<title>APEX Remote</title></head>
+<body>
+<main class="remote-app">
+  <header><img class="apex-logo" src="assets/apex-logo.png" alt="APEX"><div class="connection"><i id="status-dot"></i><span id="status-text">CONNECTING…</span></div></header>
+  <section class="mode-picker" aria-label="Steering mode">
+    <span class="section-label">STEERING MODE</span>
+    <div class="mode-options">
+      <button class="mode-option active" id="mode-buttons" type="button" aria-pressed="true"><span class="mode-icon">↔</span><span><b>BUTTONS</b><small>LEFT / RIGHT</small></span></button>
+      <button class="mode-option" id="mode-wheel" type="button" aria-pressed="false"><span class="mode-icon">◉</span><span><b>STEERING WHEEL</b><small>TOUCH & TURN</small></span></button>
     </div>
-    <div class="side-caption">STEERING PAD</div>
-  </div>
-  <div class="console-center">
-    <div class="mini-display"><span class="display-label">LIVE TELEMETRY</span><div class="display-speed"><strong id="remote-speed">--</strong><small>KM/H</small></div><div class="display-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span class="display-foot">WIRELESS RACING LINK</span></div>
-    <div class="center-actions"><button class="console-key nitro-key" data-control="nitro" aria-label="Nitro">X<small>NITRO</small></button><button class="console-key pause-key" id="remote-pause" aria-label="Pause">Ⅱ<small>PAUSE</small></button></div>
-  </div>
-  <div class="console-side right-side">
-    <div class="console-label">DRIVE</div>
-    <div class="face-buttons"><button class="console-key brake-key" data-control="brake" aria-label="Brake">B<small>BRAKE</small></button><button class="console-key accel-key" data-control="accelerate" aria-label="Accelerate">A<small>THROTTLE</small></button></div>
-    <div class="side-caption">ACTION BUTTONS</div>
-  </div>
-</section>
-<footer class="console-footer"><span>APEX · WIRELESS CONTROLLER</span><span id="battery-label">PHONE GAMEPAD</span></footer>
-<div class="toast" id="toast">Waiting for game connection…</div></main>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="js/controller.js"></script></body></html>
+  </section>
+  <section class="controls-area">
+    <div class="steering-panel" id="button-steering">
+      <button class="steer-control" data-control="left" type="button" aria-label="Steer left"><span>←</span><small>LEFT</small></button>
+      <button class="steer-control" data-control="right" type="button" aria-label="Steer right"><span>→</span><small>RIGHT</small></button>
+    </div>
+    <div class="steering-panel wheel-panel" id="wheel-steering" hidden>
+      <div class="wheel-instruction">DRAG LEFT OR RIGHT TO STEER</div>
+      <div class="wheel-touch-zone" id="wheel-touch-zone" role="application" aria-label="Touch steering wheel">
+        <div class="steering-wheel" id="steering-wheel"><div class="wheel-ring"><div class="wheel-spoke top"></div><div class="wheel-spoke left"></div><div class="wheel-spoke right"></div><div class="wheel-hub">A</div></div></div>
+      </div>
+      <div class="wheel-caption"><span>← LEFT</span><span>CENTER</span><span>RIGHT →</span></div>
+    </div>
+    <div class="drive-controls">
+      <button class="drive-control brake-control" data-control="brake" type="button"><span class="pedal-icon">Ⅱ</span><b>BRAKE</b></button>
+      <button class="drive-control accelerate-control" data-control="accelerate" type="button"><span class="pedal-icon">▲</span><b>ACCELERATE</b></button>
+    </div>
+  </section>
+  <footer><span>APEX · MOBILE REMOTE</span><span id="link-hint">WAITING FOR GAME</span></footer>
+  <div class="rotate-hint"><span>↻</span><b>ROTATE YOUR PHONE</b><small>APEX remote works best in landscape mode.</small></div>
+  <div class="toast" id="toast">Connect to the game using its QR code.</div>
+</main>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="js/controller.js"></script>
+</body></html>
