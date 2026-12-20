@@ -2,12 +2,23 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-  <meta name="theme-color" content="#090d16"><meta name="description" content="A 3D arcade racing game controlled by your phone.">
+  <meta name="theme-color" content="#090305"><meta name="description" content="A 3D arcade racing game controlled by your phone.">
   <title>APEX RUN — Mobile Remote Racing</title><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="css/game.css">
 </head>
 <body>
   <main id="game-shell">
     <div id="game-root" aria-label="3D racing game"></div>
+    <section class="loading-screen" id="loading-screen" aria-live="polite">
+      <div class="loading-aura"></div>
+      <div class="loading-content">
+        <img class="loading-logo" src="assets/apex-logo.png" alt="APEX RUN racing logo">
+        <div class="loading-brand">APEX <span>RUN</span></div>
+        <div class="loading-kicker">NEXT-GEN ARCADE RACING</div>
+        <div class="loading-track"><i id="loading-bar"></i></div>
+        <div class="loading-meta"><span id="loading-status">INITIALIZING RACE ENGINE</span><b id="loading-percent">0%</b></div>
+        <div class="loading-foot">PLEASE WAIT · PREPARING YOUR DRIVE</div>
+      </div>
+    </section>
     <div class="vignette"></div>
     <header class="topbar"><a class="brand" href="#"><span class="brand-mark">A</span><span>APEX<span class="muted">RUN</span></span></a><div class="top-status"><span class="live-dot"></span><span id="remote-status">REMOTE NOT CONNECTED</span></div></header>
     <section class="hud" id="hud" hidden>
@@ -15,7 +26,7 @@
       <div class="hud-right"><div class="speed"><strong id="speed">0</strong><span>KM/H</span></div><div class="rpm-wrap"><div class="rpm-label"><span>RPM</span><span id="rpm-value">0</span></div><div class="rpm-track"><i id="rpm-bar"></i></div></div><div class="nitro-wrap"><span class="eyebrow">NITRO</span><div class="nitro-track"><i id="nitro-bar"></i></div></div></div>
     </section>
     <div class="bottom-hint" id="bottom-hint">WASD / ARROW KEYS · OR CONNECT YOUR PHONE</div><button class="sound-toggle" id="sound-toggle" aria-label="Toggle sound">♫ SOUND ON</button><div class="vehicle-tag"><span>GARAGE / 01</span><b>GMC SIERRA · 4X4</b></div>
-    <section class="screen-layer" id="start-screen"><div class="hero-copy"><div class="eyebrow accent">THE ROAD IS YOURS</div><h1>OWN THE<br><em>OPEN ROAD.</em></h1><p>Take the wheel of the GMC Sierra. Your phone becomes a wireless gamepad.</p><div class="hero-actions"><button class="primary-btn" id="start-btn">START ENGINE <span>↗</span></button><button class="secondary-btn" id="pair-btn">CONNECT PHONE</button></div><div class="key-help">STEER <b>← →</b> &nbsp; ACCELERATE <b>W / ↑</b> &nbsp; BRAKE <b>S / ↓</b> &nbsp; NITRO <b>SHIFT</b></div></div><div class="start-side"><div class="orbit"><div class="orbit-ring"></div><div class="orbit-core">AR</div></div><div class="side-caption">01 / GMC SIERRA 4X4<br><span>BUILT FOR THE LONG RUN.</span></div></div></section>
+    <section class="screen-layer" id="start-screen"><div class="hero-copy"><div class="eyebrow accent">APEX MOTORSPORT / SEASON 01</div><h1>FEEL THE<br><em>REDLINE.</em></h1><p>A premium arcade driving experience. Your phone becomes the wireless racing cockpit.</p><div class="hero-actions"><button class="primary-btn" id="start-btn">START ENGINE <span>↗</span></button><button class="secondary-btn" id="pair-btn">CONNECT PHONE</button></div><div class="key-help">STEER <b>← →</b> &nbsp; ACCELERATE <b>W / ↑</b> &nbsp; BRAKE <b>S / ↓</b> &nbsp; NITRO <b>SHIFT</b></div></div><div class="start-side"><div class="orbit"><div class="orbit-ring"></div><div class="orbit-core">AR</div></div><div class="side-caption">01 / GMC SIERRA 4X4<br><span>ENGINEERED TO DOMINATE.</span></div></div></section>
     <section class="pair-panel" id="pair-panel" hidden><button class="close-btn" id="close-pair">×</button><div class="eyebrow accent">WIRELESS LINK</div><h2>PAIR YOUR<br> <em>CONTROLLER.</em></h2><p>Connect your phone to the same network, scan this QR code, and take control.</p><div class="qr-frame"><div id="qr-code"></div></div><div class="pair-code" id="pair-code">INITIALIZING SECURE LINK…</div><div class="pair-state"><span class="live-dot"></span><span id="pair-message">Waiting for phone…</span></div><button class="secondary-btn wide" id="copy-controller">COPY CONTROLLER LINK</button><p class="tiny-note">Free WebRTC signaling needs internet. Once paired, controls travel directly phone-to-game.</p></section>
     <section class="screen-layer pause-layer" id="pause-screen" hidden><div class="modal-card"><div class="eyebrow accent">RACE PAUSED</div><h2>TAKE A<br><em>BREATHER.</em></h2><button class="primary-btn" id="resume-btn">RESUME RACE ↗</button><button class="secondary-btn" id="restart-btn">RESTART RUN</button></div></section>
     <section class="screen-layer pause-layer" id="gameover-screen" hidden><div class="modal-card"><div class="eyebrow accent">RUN COMPLETE</div><h2>THAT'S A<br><em>WRAP.</em></h2><div class="final-score"><span>FINAL SCORE</span><strong id="final-score">000000</strong></div><button class="primary-btn" id="again-btn">RACE AGAIN ↗</button><button class="secondary-btn" id="menu-btn">MAIN MENU</button></div></section>

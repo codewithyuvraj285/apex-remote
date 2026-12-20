@@ -1,4 +1,4 @@
-# APEX RUN — Mobile-Controlled 3D Racing Game
+# APEX RUN — Premium Redline Edition — Mobile-Controlled 3D Racing Game
 
 A single-player browser racing game. The desktop browser renders the Three.js scene and simulates driving; a phone is a lightweight touch gamepad. The phone never renders the 3D world.
 
@@ -54,3 +54,10 @@ Keyboard fallback: `A/D` or `←/→` to steer, `W/↑` to accelerate, `S/↓` t
 - Remote: redesigned for landscape orientation; portrait view shows a rotate prompt. Some browsers only permit orientation lock after a user gesture, so rotate the phone manually if the browser does not lock automatically.
 - Audio: synthesized engine tone and collision effect using Web Audio; tap **START ENGINE** to enable audio.
 - The game requires internet for its CDN-hosted Three.js/PeerJS/QR/font assets and free WebRTC signaling. The phone sends inputs directly to the game over WebRTC after pairing.
+
+
+## Premium Redline UI update
+- Added the supplied APEX RUN car artwork as the branded loading-screen visual.
+- Loading progress waits for the GMC Sierra GLB model request to complete before showing 100% and revealing the game menu.
+- Added a premium red/black racing HUD and matching landscape mobile cockpit styling.
+- Mobile controller requests landscape orientation where the browser/device supports it; portrait mode displays a rotate prompt.
