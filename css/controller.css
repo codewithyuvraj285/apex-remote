@@ -81,3 +81,23 @@ html,body{background:radial-gradient(ellipse at 50% 50%,#3b0714 0%,#12050b 52%,#
 .rotate-hint{background:radial-gradient(ellipse at 50% 30%,#4d0816f5,#090306fa);color:#fff}
 @media(orientation:portrait){.console{opacity:.12;filter:blur(2px);pointer-events:none}.rotate-hint{display:flex;position:absolute;z-index:5;inset:42px 0 0;background:#080307f5;backdrop-filter:blur(12px);align-items:center;justify-content:center;flex-direction:column;gap:10px;text-align:center;padding:30px}.rotate-hint span{font-size:48px;color:#ff4b60}.rotate-hint b{font:900 24px 'Barlow Condensed';letter-spacing:2px}.rotate-hint small{font:10px 'DM Mono';color:#c09ba3;max-width:240px;line-height:1.7}}
 @media(max-height:430px) and (orientation:landscape){.remote-app{padding-top:3px;padding-bottom:3px}.remote-app header{height:32px}.console{gap:12px;padding:4px 0}.console-side{height:70vh;min-height:0;padding:8px;border-radius:22px}.dpad-left,.dpad-right{height:25vh;min-height:70px}.face-buttons{height:34vh;min-height:100px}.mini-display{padding:7px}.display-speed strong{font-size:34px}.center-actions .console-key{height:42px}.side-caption{margin-top:8px}.console-footer{height:18px}}
+
+/* HARDENED APEX GAMEPAD LAYOUT — force visible console controls on mobile browsers */
+html,body{min-width:320px;min-height:100%;height:100%;overflow:hidden}
+.remote-app{width:100%;height:100svh;min-height:260px;display:flex;flex-direction:column;overflow:hidden}
+.remote-app>.console{display:grid!important;visibility:visible!important;opacity:1!important;flex:1 1 auto;min-height:0;width:100%;grid-template-columns:minmax(0,1fr) minmax(130px,.78fr) minmax(0,1fr);align-items:center;gap:clamp(8px,2vw,24px);padding:clamp(6px,1.5vh,16px) 0}
+.remote-app>.console>.console-side{display:flex!important;visibility:visible!important;min-width:0;width:100%;height:min(68svh,340px);min-height:150px;justify-content:center}
+.remote-app>.console>.console-center{display:flex!important;visibility:visible!important;min-width:0;width:100%;gap:clamp(8px,2vh,18px)}
+.remote-app .dpad,.remote-app .face-buttons{display:grid;visibility:visible;opacity:1}
+.remote-app .dpad{grid-template-columns:1fr 1fr;position:relative;width:100%;gap:8px}
+.remote-app .dpad-left,.remote-app .dpad-right{display:flex;min-width:0;height:clamp(90px,28svh,180px)}
+.remote-app .face-buttons{display:block;width:100%;height:clamp(120px,34svh,220px)}
+.remote-app .face-buttons .console-key{display:flex;min-width:0}
+.remote-app .mini-display{display:block;width:100%}
+.remote-app .center-actions{display:flex;width:100%}
+.remote-app button{cursor:pointer;outline:none;-webkit-appearance:none;appearance:none}
+.remote-app button:focus-visible{outline:2px solid #ff8793;outline-offset:3px}
+.remote-app .console-footer{display:flex;flex:0 0 22px;align-items:center}
+.remote-app .rotate-hint{display:none}
+@media(orientation:portrait){.remote-app>.console{opacity:.12!important;filter:blur(2px);pointer-events:none}.remote-app .rotate-hint{display:flex!important;position:fixed;z-index:99;inset:42px 0 0;align-items:center;justify-content:center;flex-direction:column;background:#080307f5;text-align:center;padding:24px}}
+@media(orientation:landscape) and (max-width:850px){.remote-app{padding-left:10px;padding-right:10px}.remote-app>.console{grid-template-columns:minmax(0,1fr) minmax(115px,.75fr) minmax(0,1fr);gap:8px}.remote-app>.console>.console-side{height:68svh;min-height:0;padding:8px}.remote-app .dpad-left,.remote-app .dpad-right{height:clamp(84px,30svh,150px)}.remote-app .face-buttons{height:clamp(112px,32svh,170px)}.remote-app .center-actions .console-key{height:clamp(42px,11svh,64px)}.remote-app .mini-display{padding:8px}.remote-app .display-speed strong{font-size:clamp(32px,7svh,48px)}}
