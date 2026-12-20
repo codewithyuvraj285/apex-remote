@@ -61,3 +61,11 @@ Keyboard fallback: `A/D` or `←/→` to steer, `W/↑` to accelerate, `S/↓` t
 - Loading progress waits for the GMC Sierra GLB model request to complete before showing 100% and revealing the game menu.
 - Added a premium red/black racing HUD and matching landscape mobile cockpit styling.
 - Mobile controller requests landscape orientation where the browser/device supports it; portrait mode displays a rotate prompt.
+
+
+## Startup flow update
+- Opening the page shows the menu and QR pairing immediately; no loading overlay appears on entry.
+- Three.js and GLTFLoader are dynamically imported only after START RACE is pressed.
+- The game world and GMC Sierra GLB load at that point; progress reaches 100% only after the model loads or the built-in fallback is ready.
+- The large GLB is no longer part of service-worker installation precache, keeping first page install lighter. Runtime caching stores it after fetch.
+- Phone pairing starts immediately on page entry, independently of the 3D engine.

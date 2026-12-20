@@ -61,3 +61,6 @@ body{background:#050203;color:#fff}
 @keyframes apexPulse{50%{transform:scale(1.12);opacity:.65}}
 @keyframes logoFloat{50%{transform:translateY(-7px)}}
 @media(max-width:700px){.topbar{padding:14px 16px}.hero-copy{padding:28px}.hero-copy h1{font-size:clamp(52px,13vw,84px)}.start-side{opacity:.55}.hud{padding:14px}.loading-logo{width:100%}}
+
+/* Initial menu and QR pairing appear instantly; loading is user-triggered. */
+.loading-screen{display:none}.loading-screen.is-done{display:none}body.loading-active .loading-screen{display:grid}.loading-screen[hidden]{display:none}
