@@ -48,3 +48,5 @@ footer{height:24px;flex-shrink:0;display:flex;align-items:center;justify-content
 @media(orientation:landscape) and (max-height:480px){header{height:34px}.apex-logo{height:29px;width:62px}.mode-picker{padding:5px 0 2px}.section-label{font-size:7px;margin-bottom:4px}.mode-option{min-height:36px}.mode-icon{font-size:18px}.mode-option b{font-size:8px}.mode-option small{font-size:7px}.controls-area{gap:6px;padding:3px 0}.steer-control{height:min(28vh,120px);min-height:70px}.drive-controls{height:clamp(54px,16vh,72px)}.drive-control .pedal-icon{font-size:17px}.drive-control b{font-size:8px}footer{height:16px;font-size:7px}.wheel-touch-zone{max-height:145px;width:min(34vh,145px)}.steering-wheel{width:min(100%,32vh,140px)}.wheel-instruction{font-size:7px}}
 
 .remote-actions{display:flex;justify-content:center;flex-shrink:0}#remote-restart{border:1px solid #f0445570;border-radius:9px;background:#1a0a10;color:#ffd9de;padding:8px 18px;font:800 9px 'DM Mono';letter-spacing:1.2px}#remote-restart:active{background:#8f1024;transform:scale(.98)}
+
+#remote-restart[hidden]{display:none!important}
