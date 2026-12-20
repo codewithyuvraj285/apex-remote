@@ -80,3 +80,23 @@ header{height:54px}
 }
 
 footer{font-size:clamp(7px,1vw,10px);gap:10px}#link-hint{color:#ffd1d7;text-align:right;letter-spacing:.7px}
+
+/* Wheel mode only: wheel left, pedals stacked right. Button mode remains unchanged. */
+.controls-area:has(#wheel-steering:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) minmax(128px,.34fr);grid-template-rows:minmax(0,1fr) auto;column-gap:clamp(12px,3vw,30px);row-gap:8px;align-items:stretch}
+.controls-area:has(#wheel-steering:not([hidden])) #wheel-steering{grid-column:1;grid-row:1/3;flex-direction:column;justify-content:center;gap:7px;min-width:0}
+.controls-area:has(#wheel-steering:not([hidden])) .wheel-instruction{font-size:clamp(8px,1vw,11px)}
+.controls-area:has(#wheel-steering:not([hidden])) .wheel-touch-zone{width:min(100%,min(48vh,390px));max-height:min(48vh,390px);flex:1;aspect-ratio:1}
+.controls-area:has(#wheel-steering:not([hidden])) .steering-wheel{width:min(100%,min(48vh,360px))}
+.controls-area:has(#wheel-steering:not([hidden])) .wheel-caption{width:min(85%,390px)}
+.controls-area:has(#wheel-steering:not([hidden])) .remote-actions{grid-column:2;grid-row:2;align-self:end}
+.controls-area:has(#wheel-steering:not([hidden])) .drive-controls{grid-column:2;grid-row:1;align-self:center;height:100%;max-height:min(48vh,360px);display:flex;flex-direction:column;gap:clamp(10px,2vh,18px)}
+.controls-area:has(#wheel-steering:not([hidden])) .drive-control{flex:1;min-height:0;width:100%;flex-direction:column;gap:6px;border-radius:18px}
+.controls-area:has(#wheel-steering:not([hidden])) .drive-control .pedal-icon{font-size:clamp(26px,5vh,44px)}
+.controls-area:has(#wheel-steering:not([hidden])) .drive-control b{font-size:clamp(9px,1.2vw,13px)}
+@media(orientation:landscape) and (max-height:480px){
+ .controls-area:has(#wheel-steering:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(100px,.32fr);column-gap:10px}
+ .controls-area:has(#wheel-steering:not([hidden])) .wheel-touch-zone{max-height:min(42vh,190px);width:min(100%,190px)}
+ .controls-area:has(#wheel-steering:not([hidden])) .steering-wheel{width:min(100%,min(42vh,180px))}
+ .controls-area:has(#wheel-steering:not([hidden])) .drive-controls{max-height:min(42vh,180px);gap:7px}
+ .controls-area:has(#wheel-steering:not([hidden])) .drive-control .pedal-icon{font-size:22px}
+}
