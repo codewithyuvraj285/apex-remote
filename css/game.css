@@ -70,3 +70,6 @@ body{background:#050203;color:#fff}
 
 /* Compact side HUD keeps the forward road visible. */
 .hud{top:38%;left:18px;right:18px;max-width:none;width:auto;padding:0;border:0;background:none;backdrop-filter:none;align-items:center}.hud-left{display:flex;flex-direction:column;gap:8px;padding:9px 11px;border:1px solid #ffffff22;border-radius:10px;background:#080509a8;backdrop-filter:blur(5px)}.hud .metric{gap:2px}.hud .metric strong{font-size:18px;letter-spacing:.5px}.hud .eyebrow{font-size:7px;letter-spacing:1.2px}.hud .metric small{font-size:8px}.hud-right{width:112px;padding:9px 11px;border:1px solid #ffffff22;border-radius:10px;background:#080509a8;backdrop-filter:blur(5px)}.hud .speed strong{font-size:42px}.hud .rpm-wrap,.hud .nitro-wrap{margin-top:7px}@media(max-width:760px){.hud{top:35%;left:8px;right:8px}.hud-left{gap:5px;padding:7px}.hud .metric strong{font-size:15px}.hud-right{width:90px;padding:7px}.hud .speed strong{font-size:34px}}
+
+/* Remote D-pad focus highlight for TV/laptop menus. */
+.remote-focus{outline:3px solid #ff5266!important;outline-offset:5px!important;filter:brightness(1.35)!important;box-shadow:0 0 0 5px #ff354833,0 0 28px #ff354899!important;transform:translateY(-2px) scale(1.025)!important}

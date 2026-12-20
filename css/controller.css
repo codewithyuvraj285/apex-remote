@@ -78,3 +78,5 @@ header{height:54px}
  .wheel-touch-zone{width:min(34vh,180px);max-height:155px}.steering-wheel{width:min(100%,32vh,160px)}
  footer{height:15px}
 }
+
+footer{font-size:clamp(7px,1vw,10px);gap:10px}#link-hint{color:#ffd1d7;text-align:right;letter-spacing:.7px}
