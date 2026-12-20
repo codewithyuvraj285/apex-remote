@@ -73,3 +73,54 @@ body{background:#050203;color:#fff}
 
 /* Remote D-pad focus highlight for TV/laptop menus. */
 .remote-focus{outline:3px solid #ff5266!important;outline-offset:5px!important;filter:brightness(1.35)!important;box-shadow:0 0 0 5px #ff354833,0 0 28px #ff354899!important;transform:translateY(-2px) scale(1.025)!important}
+
+/* APEX premium motorsport interface */
+:root{--orange:#ff3046;--cyan:#ff5368}
+#game-shell{background:#05070b}
+.vignette{background:linear-gradient(90deg,rgba(3,5,9,.78),transparent 48%),linear-gradient(0deg,rgba(3,5,9,.78),transparent 38%),radial-gradient(ellipse at 50% 45%,transparent 32%,rgba(0,0,0,.28) 100%)}
+.topbar{left:3.5vw;right:3.5vw;top:22px;padding:12px 20px;border:1px solid #ffffff20;border-radius:16px;background:linear-gradient(100deg,#080b11d9,#1117229c);box-shadow:0 12px 45px #0005;backdrop-filter:blur(18px)}
+.brand-logo{width:126px;height:46px;filter:drop-shadow(0 0 18px #ff263855)}
+.top-status{font-size:9px;letter-spacing:1.8px}
+.screen-layer{background:linear-gradient(90deg,#05070bf2 0%,#080a10c9 40%,transparent 78%),radial-gradient(ellipse at 75% 55%,#ff26381c,transparent 55%)}
+.hero-copy{max-width:690px;border-left:2px solid #ff3046;padding:32px clamp(24px,4vw,58px);background:linear-gradient(90deg,#080b12d9,transparent);filter:drop-shadow(0 18px 38px #0008)}
+.hero-copy .eyebrow{font-size:11px;letter-spacing:3px}
+.hero-copy h1{font-size:clamp(76px,10vw,146px);letter-spacing:-4px;line-height:.76}
+.hero-copy p{font-size:14px;max-width:440px;color:#d2d8e1}
+.hero-actions{gap:14px}
+.primary-btn,.secondary-btn{min-height:54px;padding:17px 28px;border-radius:4px}
+.primary-btn{background:linear-gradient(110deg,#ff4054,#a6001d);box-shadow:0 12px 38px #ed183b45,inset 0 1px #ffffff55}
+.secondary-btn{background:#101722c9;border-color:#ffffff38}
+.start-side{right:12vw;top:25%;transform:scale(1.08)}
+.orbit{width:270px;height:270px}
+.orbit-ring{border-color:#ff4b5b80;box-shadow:inset 0 0 55px #ff243a17,0 0 70px #ff243a20}
+.orbit-core{width:104px;height:104px;font-size:40px}
+.hud{top:112px;left:3.5vw;right:3.5vw}
+.hud-left,.hud-right{border:1px solid #ffffff24;border-radius:14px;background:linear-gradient(135deg,#080c13d9,#141923b8);box-shadow:0 12px 35px #0005;backdrop-filter:blur(14px)}
+.hud-left{padding:12px 15px}
+.hud-right{padding:12px 15px;width:145px}
+.hud .metric strong{font-size:23px}
+.hud .speed strong{font-size:54px}
+.hud .eyebrow{color:#aeb9c8}
+.rpm-track,.nitro-track{height:5px;border-radius:5px}
+.vehicle-tag{left:3.5vw;bottom:54px;background:#080b11b8;border:1px solid #ffffff1c;border-radius:8px;padding:10px 14px;backdrop-filter:blur(12px)}
+.bottom-hint{bottom:24px;letter-spacing:2px}
+.sound-toggle{right:3.5vw;bottom:52px}
+.pause-fab{right:3.5vw;bottom:50px;width:52px;height:52px;border-color:#ff526477;box-shadow:0 8px 30px #0008}
+.pair-panel,.modal-card{border-radius:8px}
+.modal-card{box-shadow:0 25px 100px #000c,0 0 45px #ff1c361c}
+.remote-focus{outline-color:#ff4054!important}
+@media(max-width:760px){
+ .topbar{left:14px;right:14px;top:12px;padding:8px 12px}
+ .brand-logo{width:98px;height:36px}
+ .screen-layer{background:linear-gradient(90deg,#05070bf2,#080a10b8 70%,#080a1060)}
+ .hero-copy{max-width:100%;padding:18px 18px}
+ .hero-copy h1{font-size:clamp(58px,14vw,94px)}
+ .start-side{right:2vw;top:16%;transform:scale(.68);opacity:.28}
+ .hud{top:68px;left:8px;right:8px}
+ .hud-left,.hud-right{padding:7px 9px}
+ .hud .metric strong{font-size:15px}
+ .hud .speed strong{font-size:36px}
+ .hud-right{width:92px}
+ .vehicle-tag{display:none}
+ .bottom-hint{bottom:18px}
+}
