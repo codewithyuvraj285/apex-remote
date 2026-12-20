@@ -38,3 +38,46 @@ html,body{background:radial-gradient(ellipse at 50% 0%,#3c0711 0%,#100409 52%,#0
 .rotate-hint span{color:#ff4a5d}
 .rotate-hint b{letter-spacing:2px}
 @media(orientation:landscape) and (max-width:850px){.remote-main{grid-template-columns:minmax(96px,.52fr) minmax(270px,1.7fr) minmax(92px,.55fr);gap:9px}.remote-app{padding-left:10px;padding-right:10px}}
+
+/* APEX — console-grade landscape controller */
+:root{--ap-red:#ff3048;--ap-dark:#080307;--ap-panel:#180810}
+html,body{background:radial-gradient(ellipse at 50% 50%,#3b0714 0%,#12050b 52%,#030203 100%);color:#fff}
+.remote-app{max-width:1500px;padding:8px clamp(16px,3vw,44px) 8px}
+.remote-app header{height:42px;border:0}
+.brand img{display:block;width:clamp(68px,10vw,112px);height:36px;object-fit:contain;object-position:left center;filter:drop-shadow(0 0 14px #ff243a55)}
+.connection{background:#16070d;border:1px solid #ff40534d;border-radius:30px;padding:7px 13px}
+.console{flex:1;min-height:0;display:grid;grid-template-columns:minmax(220px,1fr) minmax(180px,.78fr) minmax(220px,1fr);align-items:center;gap:clamp(18px,4vw,64px);padding:12px 0}
+.console-side{height:min(68vh,340px);min-height:205px;border-radius:34px;background:linear-gradient(145deg,#2a0b17eF,#0c0509f7);border:1px solid #ff4a5c55;box-shadow:0 24px 55px #0009,inset 0 2px #ffffff16,inset 0 -12px 30px #0005;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:clamp(12px,2vw,26px);position:relative}
+.console-side:before{content:"";position:absolute;inset:7px;border:1px solid #ff4a5c20;border-radius:27px;pointer-events:none}
+.console-label,.side-caption{font:800 9px 'DM Mono';letter-spacing:2.4px;color:#c98f99}
+.side-caption{font-size:8px;color:#8f737b;margin-top:20px}
+.dpad{width:min(100%,280px);display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:center;margin-top:20px}
+.console-key{touch-action:none;user-select:none;border:1px solid #ff718055;color:#fff;background:linear-gradient(145deg,#39101f,#12070d);box-shadow:0 10px 22px #0009,inset 0 2px #ffffff22,inset 0 -7px 14px #0007;display:flex;align-items:center;justify-content:center;flex-direction:column;font:900 clamp(26px,4vw,44px) 'Barlow Condensed';transition:transform .07s,filter .07s,border-color .07s}
+.console-key:active,.console-key.pressed{transform:translateY(2px) scale(.97);filter:brightness(1.5);border-color:#ff9aa5;box-shadow:0 0 25px #ff243a66,inset 0 0 22px #ff243a33}
+.dpad-left,.dpad-right{height:clamp(100px,25vh,170px);border-radius:23px}
+.dpad-center{grid-column:1/-1;grid-row:1;justify-self:center;align-self:center;z-index:1;pointer-events:none;font:900 10px 'DM Mono';letter-spacing:2px;color:#d87a87;text-shadow:0 0 12px #ff3048}
+.dpad-left{grid-column:1;grid-row:1}.dpad-right{grid-column:2;grid-row:1}
+.console-center{display:flex;flex-direction:column;align-items:center;gap:clamp(14px,3vh,28px)}
+.mini-display{width:100%;border:1px solid #ff435655;border-radius:20px;background:linear-gradient(145deg,#210914,#090407);padding:15px 14px 12px;box-shadow:0 18px 42px #0009,inset 0 1px #ffffff19;text-align:center}
+.display-label,.display-foot{font:8px 'DM Mono';letter-spacing:1.8px;color:#b78a93}
+.display-speed{display:flex;align-items:baseline;justify-content:center;gap:7px;margin:6px 0}
+.display-speed strong{font:900 clamp(38px,6vw,64px)/.9 'Barlow Condensed';font-variant-numeric:tabular-nums;text-shadow:0 0 24px #ff304855}
+.display-speed small{font:8px 'DM Mono';color:#c99aa2}
+.display-bars{height:16px;display:flex;align-items:end;justify-content:center;gap:4px;margin:10px auto}
+.display-bars i{width:5px;height:35%;border-radius:3px;background:#8e2037;box-shadow:0 0 8px #ff304833}
+.display-bars i:nth-child(3n){height:75%}.display-bars i:nth-child(4n){height:100%;background:#ff4055}
+.display-foot{font-size:7px}
+.center-actions{display:flex;gap:12px;width:100%}
+.center-actions .console-key{flex:1;height:clamp(56px,12vh,78px);border-radius:18px;font-size:22px}
+.console-key small{font:800 7px 'DM Mono';letter-spacing:1.2px;margin-top:3px}
+.nitro-key{background:linear-gradient(145deg,#6b1028,#250813);border-color:#ff5068}
+.pause-key{background:linear-gradient(145deg,#30202a,#100910)}
+.face-buttons{width:min(100%,280px);height:clamp(150px,34vh,230px);position:relative;margin-top:12px}
+.face-buttons .console-key{position:absolute;width:47%;height:48%;border-radius:24px}
+.brake-key{top:0;left:0;background:linear-gradient(145deg,#42202d,#160810);color:#ffb1ba}
+.accel-key{right:0;bottom:0;width:54%!important;height:58%!important;background:linear-gradient(145deg,#ff596a,#a80024);border-color:#ff9da8;box-shadow:0 12px 32px #ff1e3b45,inset 0 2px #ffffff66}
+.console-footer{height:24px;flex-shrink:0;display:flex;justify-content:space-between;align-items:center;padding:0 5px;color:#9b7a83;font:8px 'DM Mono';letter-spacing:1.5px}
+.toast{bottom:30px;background:#16070df2;border-color:#ff40534d;color:#f1cbd1}
+.rotate-hint{background:radial-gradient(ellipse at 50% 30%,#4d0816f5,#090306fa);color:#fff}
+@media(orientation:portrait){.console{opacity:.12;filter:blur(2px);pointer-events:none}.rotate-hint{display:flex;position:absolute;z-index:5;inset:42px 0 0;background:#080307f5;backdrop-filter:blur(12px);align-items:center;justify-content:center;flex-direction:column;gap:10px;text-align:center;padding:30px}.rotate-hint span{font-size:48px;color:#ff4b60}.rotate-hint b{font:900 24px 'Barlow Condensed';letter-spacing:2px}.rotate-hint small{font:10px 'DM Mono';color:#c09ba3;max-width:240px;line-height:1.7}}
+@media(max-height:430px) and (orientation:landscape){.remote-app{padding-top:3px;padding-bottom:3px}.remote-app header{height:32px}.console{gap:12px;padding:4px 0}.console-side{height:70vh;min-height:0;padding:8px;border-radius:22px}.dpad-left,.dpad-right{height:25vh;min-height:70px}.face-buttons{height:34vh;min-height:100px}.mini-display{padding:7px}.display-speed strong{font-size:34px}.center-actions .console-key{height:42px}.side-caption{margin-top:8px}.console-footer{height:18px}}

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="theme-color" content="#090305"><meta name="description" content="A 3D arcade racing game controlled by your phone.">
-  <title>APEX RUN — Mobile Remote Racing</title><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="css/game.css">
+  <title>APEX — Racing</title><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="css/game.css">
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 </head>
 <body>
@@ -12,8 +12,8 @@
     <section class="loading-screen" id="loading-screen" aria-live="polite">
       <div class="loading-aura"></div>
       <div class="loading-content">
-        <img class="loading-logo" src="assets/apex-logo.png" alt="APEX RUN racing logo">
-        <div class="loading-brand">APEX <span>RUN</span></div>
+        <img class="loading-logo" src="assets/apex-logo.png" alt="APEX racing logo">
+        <div class="loading-brand">APEX</div>
         <div class="loading-kicker">NEXT-GEN ARCADE RACING</div>
         <div class="loading-track"><i id="loading-bar"></i></div>
         <div class="loading-meta"><span id="loading-status">INITIALIZING RACE ENGINE</span><b id="loading-percent">0%</b></div>
@@ -21,7 +21,7 @@
       </div>
     </section>
     <div class="vignette"></div>
-    <header class="topbar"><a class="brand" href="#"><span class="brand-mark">A</span><span>APEX<span class="muted">RUN</span></span></a><div class="top-status"><span class="live-dot"></span><span id="remote-status">REMOTE NOT CONNECTED</span></div></header>
+    <header class="topbar"><a class="brand" href="#" aria-label="Apex"><img class="brand-logo" src="assets/apex-logo.png" alt="Apex"></a><div class="top-status"><span class="live-dot"></span><span id="remote-status">REMOTE NOT CONNECTED</span></div></header>
     <section class="hud" id="hud" hidden>
       <div class="hud-left"><div class="metric"><span class="eyebrow">DISTANCE</span><strong><span id="distance">0</span><small> M</small></strong></div><div class="metric"><span class="eyebrow">SCORE</span><strong id="score">000000</strong></div></div>
       <div class="hud-right"><div class="speed"><strong id="speed">0</strong><span>KM/H</span></div><div class="rpm-wrap"><div class="rpm-label"><span>RPM</span><span id="rpm-value">0</span></div><div class="rpm-track"><i id="rpm-bar"></i></div></div><div class="nitro-wrap"><span class="eyebrow">NITRO</span><div class="nitro-track"><i id="nitro-bar"></i></div></div></div>

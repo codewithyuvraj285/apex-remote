@@ -64,3 +64,6 @@ body{background:#050203;color:#fff}
 
 /* Initial menu and QR pairing appear instantly; loading is user-triggered. */
 .loading-screen{display:none}.loading-screen.is-done{display:none}body.loading-active .loading-screen{display:grid}.loading-screen[hidden]{display:none}
+
+/* APEX identity lockup */
+.brand-logo{display:block;width:112px;height:42px;object-fit:contain;object-position:left center;filter:drop-shadow(0 0 15px #ff243a55)}

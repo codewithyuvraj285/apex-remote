@@ -69,3 +69,10 @@ Keyboard fallback: `A/D` or `←/→` to steer, `W/↑` to accelerate, `S/↓` t
 - The game world and GMC Sierra GLB load at that point; progress reaches 100% only after the model loads or the built-in fallback is ready.
 - The large GLB is no longer part of service-worker installation precache, keeping first page install lighter. Runtime caching stores it after fetch.
 - Phone pairing starts immediately on page entry, independently of the 3D engine.
+
+
+## APEX identity and console remote
+- Product name and browser titles simplified to APEX.
+- The supplied APEX artwork is used on the phone controller header at compact size.
+- The phone controller is redesigned as a landscape console-style gamepad with directional pad, live speed display, nitro, pause, brake and throttle face buttons.
+- The supplied GMC Sierra GLB is the player car. The procedural car generator is retained only for AI traffic; the player no longer has a procedural body underneath the GLB.
