@@ -4,3 +4,37 @@
 @media(max-height:430px) and (orientation:landscape){header{height:36px}.remote-main{padding:6px 0 8px;gap:12px}.steering,.pedals{padding:8px}.steer-btn,.brake-btn,.accel-btn{height:clamp(82px,32vh,145px)}.control-label{margin-bottom:5px}.utility-row{gap:7px}.nitro-btn,.pause-btn{height:42px}.gear-display{padding:6px 10px}.remote-footer{font-size:7px}}
 
 @media(orientation:landscape) and (max-width:850px){.remote-app{padding-left:14px;padding-right:14px}.remote-main{grid-template-columns:minmax(104px,.58fr) minmax(280px,1.55fr) minmax(100px,.58fr);gap:10px}.remote-top h1{font-size:clamp(34px,6vw,54px)}.steering,.pedals{padding:8px}.steer-btn,.brake-btn,.accel-btn{height:clamp(82px,34vh,132px)}.control-label{font-size:8px}.nitro-btn,.pause-btn{font-size:9px}.gear-display{padding:7px 9px}}
+
+
+/* APEX RUN — PREMIUM MOBILE COCKPIT */
+:root{--orange:#ff3548;--cyan:#ff7b86;--muted:#aa969c}
+html,body{background:radial-gradient(ellipse at 50% 0%,#3c0711 0%,#100409 52%,#030203 100%);color:#fff}
+.remote-app{max-width:1600px;padding:12px clamp(14px,2.6vw,40px) 10px}
+.remote-app header{height:44px;border-bottom:1px solid #ff4b5a30}
+.brand{display:flex;align-items:center;gap:10px;font-weight:950;letter-spacing:2.6px}
+.brand img{width:40px;height:30px;object-fit:cover;object-position:center;border-radius:6px;box-shadow:0 0 20px #ff243a55}
+.brand .muted{color:#ff5260}
+.connection{background:#17080e;border:1px solid #ff3c4e4d;border-radius:30px;padding:8px 13px;color:#f4dce0}
+#status-dot{background:#ff3b50;box-shadow:0 0 12px #ff2638}
+#status-dot.connected{background:#66ffb2;box-shadow:0 0 12px #66ffb2}
+.remote-main{grid-template-columns:minmax(125px,.58fr) minmax(300px,1.8fr) minmax(110px,.62fr);gap:clamp(12px,2vw,28px);padding:clamp(10px,2vh,22px) 0}
+.remote-top h1{font-size:clamp(40px,6.5vw,82px);letter-spacing:-1px;text-shadow:0 5px 30px #ff1d352e}
+.remote-top h1 em{color:#ff3a4c}
+.eyebrow,.control-label{color:#c99ba3;letter-spacing:2px}
+.remote-speed strong{color:#fff;text-shadow:0 0 20px #ff344844}
+.steering,.pedals{background:linear-gradient(145deg,#240b13d9,#0c070bdc);border:1px solid #ff4b5a40;border-radius:20px;box-shadow:0 18px 45px #0008,inset 0 1px #ffffff12}
+.control-btn{background:linear-gradient(145deg,#32121d,#10070c);border:1px solid #ff53604d;border-radius:17px;box-shadow:0 9px 24px #0008,inset 0 1px #ffffff18}
+.control-btn:active,.control-btn.pressed{border-color:#ff7180;box-shadow:0 0 30px #ff31454a,inset 0 0 18px #ff31452e}
+.brake-btn{background:linear-gradient(145deg,#38141e,#17080e);color:#ff9ca5}
+.accel-btn{background:linear-gradient(145deg,#ff5261,#a8001d);border:1px solid #ff9aa3;box-shadow:0 8px 30px #ff243a44,inset 0 1px #ffffff66}
+.nitro-btn{background:linear-gradient(105deg,#a60022,#4c0a1c);border:1px solid #ff5a6b;box-shadow:0 8px 25px #ff173b35}
+.nitro-btn span{color:#fff}
+.pause-btn{background:linear-gradient(145deg,#28101a,#10070c);border:1px solid #ff4b5a55}
+.gear-display{border:1px solid #ff4b5a38;background:#17080e;border-radius:13px}
+.gear-display b{color:#ff5363}
+.remote-footer{color:#a78a91}
+.toast{background:#16080ef0;border:1px solid #ff48584a;color:#f2cbd1;box-shadow:0 8px 30px #0008}
+.rotate-hint{background:radial-gradient(ellipse at 50% 30%,#4d0816f5,#090306fa);color:#fff}
+.rotate-hint span{color:#ff4a5d}
+.rotate-hint b{letter-spacing:2px}
+@media(orientation:landscape) and (max-width:850px){.remote-main{grid-template-columns:minmax(96px,.52fr) minmax(270px,1.7fr) minmax(92px,.55fr);gap:9px}.remote-app{padding-left:10px;padding-right:10px}}
