@@ -50,3 +50,31 @@ footer{height:24px;flex-shrink:0;display:flex;align-items:center;justify-content
 .remote-actions{display:flex;justify-content:center;flex-shrink:0}#remote-restart{border:1px solid #f0445570;border-radius:9px;background:#1a0a10;color:#ffd9de;padding:8px 18px;font:800 9px 'DM Mono';letter-spacing:1.2px}#remote-restart:active{background:#8f1024;transform:scale(.98)}
 
 #remote-restart[hidden]{display:none!important}
+
+/* Large landscape remote controls inspired by the supplied controller reference. */
+html,body{touch-action:none}
+.remote-app{max-width:1280px;padding-left:clamp(18px,4vw,52px);padding-right:clamp(18px,4vw,52px)}
+header{height:54px}
+.mode-picker{padding:clamp(8px,1.4vh,14px) 0 4px}
+.mode-option{min-height:54px;border-radius:14px}
+.controls-area{gap:clamp(8px,1.5vh,16px)}
+.steering-panel{gap:clamp(16px,4vw,42px)}
+.steer-control{height:min(36vh,240px);min-height:130px;max-width:390px;border-radius:24px;border:2px solid #ffffff30;background:linear-gradient(145deg,#3b2932,#160d12);box-shadow:0 16px 34px #0008,inset 0 2px #ffffff20}
+.steer-control span{font-size:clamp(64px,11vw,104px);font-weight:800}
+.steer-control small{font-size:clamp(11px,1.3vw,14px);letter-spacing:2px}
+.drive-controls{height:clamp(94px,19vh,142px);gap:clamp(12px,2vw,22px)}
+.drive-control{border-radius:20px;border-width:2px}
+.drive-control .pedal-icon{font-size:clamp(28px,4vw,42px)}
+.drive-control b{font-size:clamp(11px,1.4vw,15px)}
+#remote-restart{padding:13px 28px;font-size:12px;border-radius:13px}
+.wheel-touch-zone{width:min(48vh,390px);max-height: min(42vh,390px)}
+.steering-wheel{width:min(100%,min(42vh,360px))}
+.wheel-instruction{font-size:11px}
+.wheel-caption{font-size:10px}
+@media(orientation:landscape) and (max-height:480px){
+ header{height:36px}.mode-picker{padding:3px 0}.mode-option{min-height:38px}
+ .steer-control{height:min(35vh,145px);min-height:90px}.steer-control span{font-size:clamp(48px,9vh,72px)}
+ .drive-controls{height:clamp(60px,17vh,84px)}.drive-control .pedal-icon{font-size:24px}
+ .wheel-touch-zone{width:min(34vh,180px);max-height:155px}.steering-wheel{width:min(100%,32vh,160px)}
+ footer{height:15px}
+}
