@@ -8,6 +8,18 @@ function sample(table, z, col) {
   }
   return table[table.length - 1][col];
 }
+// Catmull-Rom curve through equal-sized points; `steps` pieces per segment.
+function smooth(points, steps) {
+  const out = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const [a, b, c, d] = [points[Math.max(0, i - 1)], points[i], points[i + 1], points[Math.min(points.length - 1, i + 2)]];
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps;
+      out.push(b.map((v, j) => .5 * (2 * v + (c[j] - a[j]) * t + (2 * a[j] - 5 * v + 4 * c[j] - d[j]) * t * t + (3 * v - a[j] - 3 * c[j] + d[j]) * t * t * t)));
+    }
+  }
+  return [...out, points[points.length - 1]];
+}
 class Parts {
   constructor() { this.map = {}; }
   get(name) { return this.map[name] || (this.map[name] = { positions: [], indices: [], keys: new Map() }); }
@@ -31,6 +43,11 @@ class Parts {
 }
 // Station tables: [z, halfWidth, bottomY, beltY]  and roof tables: [z, roofY]
 export const STYLES = {
+  super: {
+    wheelZ: [-1.38, 1.38], wheelR: 0.39, track: 0.93, tyreWidth: 1.3, racing: true,
+    body: [[-2.35,.8,.16,.38],[-2.05,.98,.16,.56],[-1.38,1.08,.17,.97],[-.7,.95,.17,.78],[.3,.92,.17,.82],[1.38,1.1,.18,1.04],[2.0,1.04,.24,.98],[2.25,.94,.36,.9]],
+    roof: [[-.9,.78],[-.1,1.2],[.5,1.2],[1.7,.98]], pillars: [.6]
+  },
   sport: {
     wheelZ: [-1.38, 1.38], wheelR: 0.36, track: 0.86,
     body: [[-2.3,.62,.3,.52],[-2.15,.86,.22,.64],[-1.4,.98,.2,.84],[-.7,.93,.2,.9],[.3,.9,.2,.93],[1.35,1,.2,.96],[2.05,.94,.28,.96],[2.25,.82,.4,.88]],
@@ -47,9 +64,10 @@ export const STYLES = {
     roof: [[-1.0,1.17],[-.45,1.78],[1.75,1.8],[2.22,1.22]], pillars: [0,.9], rails: true
   }
 };
+for (const key of ['body', 'roof']) STYLES.super[key] = smooth(STYLES.super[key], 8);
 export function buildBody(styleName) {
   const st = STYLES[styleName], parts = new Parts();
-  const z0 = st.body[0][0], z1 = st.body[st.body.length - 1][0], N = 72;
+  const z0 = st.body[0][0], z1 = st.body[st.body.length - 1][0], N = st.racing ? 150 : 72, fine = st.racing ? 3 : 1;
   const arch = st.wheelR + 0.09;
   const ring = i => {
     const z = lerp(z0, z1, i / N), w = sample(st.body, z, 1), top = sample(st.body, z, 3);
@@ -57,14 +75,15 @@ export function buildBody(styleName) {
     for (const wz of st.wheelZ) { const d = Math.abs(z - wz); if (d < arch) low = Math.max(low, st.wheelR + Math.sqrt(arch * arch - d * d)); }
     low = Math.min(low, top - 0.1);
     const side = f => lerp(low, top, f);
-    return [[0,low,z],[w*.72,low,z],[w*.97,side(.12),z],[w,side(.5),z],[w*.97,side(.84),z],[w*.84,top,z],[w*.45,top+.035,z],[0,top+.05,z]];
+    const ring = [[0,low,z],[w*.72,low,z],[w*.97,side(.12),z],[w,side(.5),z],[w*.97,side(.84),z],[w*.84,top,z],[w*.45,top+.035,z],[0,top+.05,z]];
+    return fine > 1 ? smooth(ring, fine) : ring;
   };
   const mirror = p => [-p[0], p[1], p[2]];
   let prev = ring(0);
   for (let i = 1; i <= N; i++) {
     const next = ring(i);
     for (let j = 0; j < next.length - 1; j++) {
-      const name = j < 2 ? 'trim' : 'paint';
+      const name = j < 2 * fine ? 'trim' : 'paint';
       parts.quad(name, prev[j], next[j], next[j + 1], prev[j + 1]);
       parts.quad(name, mirror(prev[j]), mirror(prev[j + 1]), mirror(next[j + 1]), mirror(next[j]));
     }
@@ -72,7 +91,7 @@ export function buildBody(styleName) {
   }
   for (const [end, flip] of [[0, true], [N, false]]) { // nose and tail caps
     const r = ring(end), loop = [...r, ...r.slice(1, -1).reverse().map(mirror)];
-    const c = [0, (r[0][1] + r[7][1]) / 2, r[0][2]];
+    const c = [0, (r[0][1] + r[r.length - 1][1]) / 2, r[0][2]];
     for (let k = 0; k < loop.length; k++) { const a = loop[k], b = loop[(k + 1) % loop.length]; flip ? parts.tri('paint', c, a, b) : parts.tri('paint', c, b, a); }
   }
   // Glasshouse
@@ -80,7 +99,8 @@ export function buildBody(styleName) {
   const cab = i => {
     const z = lerp(g0, g1, i / M), w = sample(st.body, z, 1), belt = sample(st.body, z, 3);
     const roof = Math.max(belt + 0.02, sample(st.roof, z, 1)), k = Math.min(1, (roof - belt) / 0.4);
-    return [[w*.84,belt,z],[w*lerp(.82,.68,k),lerp(belt,roof,.86),z],[w*lerp(.7,.56,k),roof,z],[0,roof+.04,z]];
+    const section = [[w*.84,belt,z],[w*lerp(.82,.68,k),lerp(belt,roof,.86),z],[w*lerp(.7,.56,k),roof,z],[0,roof+.04,z]];
+    return fine > 1 ? smooth(section, fine) : section;
   };
   prev = cab(0);
   for (let i = 1; i <= M; i++) {
@@ -88,9 +108,10 @@ export function buildBody(styleName) {
     const slope = Math.abs(sample(st.roof, next[0][2], 1) - sample(st.roof, prev[0][2], 1)) / (next[0][2] - prev[0][2]);
     const pillar = st.pillars.some(p => Math.abs(zm - p) < 0.07) || i <= 1 || i >= M;
     const names = [pillar ? 'paint' : 'glass', 'paint', slope > 0.22 ? 'glass' : 'paint'];
-    for (let j = 0; j < 3; j++) {
-      parts.quad(names[j], prev[j], next[j], next[j + 1], prev[j + 1]);
-      parts.quad(names[j], mirror(prev[j]), mirror(prev[j + 1]), mirror(next[j + 1]), mirror(next[j]));
+    for (let j = 0; j < 3 * fine; j++) {
+      const name = names[Math.floor(j / fine)];
+      parts.quad(name, prev[j], next[j], next[j + 1], prev[j + 1]);
+      parts.quad(name, mirror(prev[j]), mirror(prev[j + 1]), mirror(next[j + 1]), mirror(next[j]));
     }
     prev = next;
   }
@@ -108,16 +129,54 @@ export function buildBody(styleName) {
     if (st.spoiler) parts.box('trim', s * .55, rear + .09, z1 - .22, .07, .18, .14, .8);
   }
   parts.box('trim', 0, front - .2, z0 - .005, fw * 1.0, .16, .06, .9);
-  for (let i = -1; i <= 1; i++) parts.box('chrome', 0, front - .2 + i * .045, z0 - .04, fw * .9, .012, .02, 1);
+  if (!st.racing) for (let i = -1; i <= 1; i++) parts.box('chrome', 0, front - .2 + i * .045, z0 - .04, fw * .9, .012, .02, 1);
   parts.box('plate', 0, rear - .28, z1 + .02, .56, .15, .03, 1);
   parts.box('trim', 0, sample(st.body, z1, 2) + .03, z1 - .08, rw * 1.7, .16, .2, .9);
   parts.box('taillight', 0, rear - .1, z1 - .02, rw * .6, .03, .05, 1);
   if (st.spoiler) parts.box('paint', 0, rear + .2, z1 - .18, 1.7, .05, .34, .85);
+  if (st.racing) addRacingKit(parts, st, z0, z1);
   return parts.done();
 }
+// Splitter, skirts, intakes, stripes, GT wing, diffuser and exhausts.
+function addRacingKit(parts, st, z0, z1) {
+  const at = (z, col) => sample(st.body, z, col);
+  const R = st.wheelR + .09;
+  for (const s of [-1, 1]) for (const wz of st.wheelZ) for (let i = 0; i < 24; i++) { // wheel-arch flares
+    const p = (k, r, out) => { const t = Math.PI * k / 24, z = wz - Math.cos(t) * r; return [s * (at(z, 1) + out), st.wheelR + Math.sin(t) * r, z]; };
+    parts.quad('trim', p(i, R, .045), p(i + 1, R, .045), p(i + 1, R + .07, .012), p(i, R + .07, .012));
+  }
+  for (const s of [-1, 1]) parts.box('headlight', s * .66, .35, z0 - .005, .3, .022, .03, 1); // LED strip
+  parts.box('trim', 0, .14, z0 + .08, 1.82, .05, .42, 1);
+  parts.box('trim', 0, .25, z0 + .02, .8, .14, .1, .9);
+  for (const s of [-1, 1]) {
+    parts.box('trim', s * .62, .27, z0 + .08, .34, .14, .16, .8);
+    parts.box('trim', s * .99, .19, 0, .16, .09, 1.7, 1);
+    parts.box('trim', s * (at(.65, 1) - .02), .53, .65, .08, .28, .55, .5); // side intake
+    parts.box('trim', s * .3, at(-1.55, 3) + .045, -1.55, .2, .025, .42, .7); // bonnet vent
+    parts.box('trim', s * .66, 1.1, z1 - .3, .06, .32, .14, .8); // wing strut
+    parts.box('trim', s * .99, 1.3, z1 - .22, .05, .24, .46, .85); // end plate
+    for (const x of [.18, .38]) {
+      parts.box('chrome', s * x, .5, z1 + .03, .15, .12, .14, 1);
+      parts.box('trim', s * x, .5, z1 + .105, .1, .08, .01, 1);
+    }
+  }
+  parts.box('paint', 0, 1.29, z1 - .22, 1.96, .05, .42, .95);
+  parts.box('trim', 0, .31, z1 - .08, 1.6, .16, .24, 1);
+  for (let i = -2; i <= 2; i++) parts.box('chrome', i * .3, .28, z1 + .02, .025, .13, .12, 1);
+  const strip = (from, to, height) => {
+    for (let i = 0; i < 24; i++) {
+      const a = lerp(from, to, i / 24), b = lerp(from, to, (i + 1) / 24);
+      for (const [l, r] of [[-.27, -.09], [.09, .27]]) parts.quad('stripe', [l, height(a), a], [r, height(a), a], [r, height(b), b], [l, height(b), b]);
+    }
+  };
+  const bonnet = z => at(z, 3) + .065;
+  strip(z0, st.roof[0][0], bonnet);
+  strip(-.1, .5, z => sample(st.roof, z, 1) + .055);
+  strip(st.roof[st.roof.length - 1][0], z1, bonnet);
+}
 // Wheel centred on the origin, axle along x, outer face towards +x.
-export function buildWheel(R) {
-  const parts = new Parts(), SEG = 28;
+export function buildWheel(R, racing) {
+  const parts = new Parts(), SEG = racing ? 48 : 28, spokes = racing ? 10 : 7;
   const lathe = (name, profile) => {
     for (let i = 0; i < SEG; i++) {
       const a = i / SEG * Math.PI * 2, b = (i + 1) / SEG * Math.PI * 2;
@@ -130,10 +189,10 @@ export function buildWheel(R) {
   lathe('tyre', [[-.14,R*.66],[-.15,R*.9],[-.11,R],[.11,R],[.15,R*.9],[.14,R*.66]]);
   lathe('rim', [[.14,R*.66],[.155,R*.62],[.06,R*.56],[-.14,R*.62]]);
   lathe('disc', [[.03,0],[.03,R*.5],[-.02,R*.5]]);
-  for (let k = 0; k < 7; k++) {
-    const a = k / 7 * Math.PI * 2;
+  for (let k = 0; k < spokes; k++) {
+    const a = racing ? Math.floor(k / 2) / 5 * Math.PI * 2 + (k % 2 ? .22 : -.22) : k / spokes * Math.PI * 2;
     const p = (r, off, x) => [x, Math.cos(a + off) * r, Math.sin(a + off) * r];
-    parts.quad('rim', p(R*.12,-.35,.15), p(R*.6,-.09,.13), p(R*.6,.09,.13), p(R*.12,.35,.15));
+    parts.quad('rim', p(R*.12,racing?-.2:-.35,.15), p(R*.6,racing?-.05:-.09,.13), p(R*.6,racing?.05:.09,.13), p(R*.12,racing?.2:.35,.15));
   }
   lathe('rim', [[.17,0],[.165,R*.14],[.1,R*.16]]);
   parts.box('caliper', .06, R * .34, R * .14, .05, R * .22, R * .4, .9);

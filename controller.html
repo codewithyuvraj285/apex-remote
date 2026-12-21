@@ -43,6 +43,13 @@
   <button class="pedal brake" data-control="brake" type="button" aria-label="Brake"><i></i><i></i><i></i></button>
   <button class="pedal gas" data-control="accelerate" type="button" aria-label="Accelerate"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></button>
 
+  <section class="lobby" id="lobby" hidden>
+    <h1 id="lobby-player"></h1>
+    <div class="pick"><button type="button" id="car-prev" aria-label="Previous car">‹</button><strong id="car-name"></strong><button type="button" id="car-next" aria-label="Next car">›</button></div>
+    <div class="swatches" id="swatches"></div>
+    <button type="button" class="ready" id="ready">Ready</button>
+  </section>
+
   <div class="offline" id="offline" role="status" aria-label="Not connected"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M20 28l-5 5a7 7 0 0 1-10-10l7-7a7 7 0 0 1 9-1M28 20l5-5a7 7 0 0 1 10 10l-7 7a7 7 0 0 1-9 1M7 7l34 34"/></svg></div>
   <div class="rotate" aria-label="Rotate your phone"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="8" width="20" height="32" rx="4"/><path d="M7 30a19 19 0 0 0 8 12M15 36v6H9M41 18a19 19 0 0 0-8-12M33 12V6h6"/></svg></div>
 </main>

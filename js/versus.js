@@ -1,0 +1,453 @@
+// Two-player split-screen race. Single player lives in game.js and does not use this file.
+import { RoadFrame, RACE_LENGTH, curvature } from './track.js';
+import { level } from './levels.js';
+import { RaceAudio } from './audio.js';
+
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
+const clock_ = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+const audio = new RaceAudio();
+const CARS = [{ id: 'super', name: 'Supercar' }, { id: 'gmc', name: 'GMC Sierra' }, { id: 'sport', name: 'Sport' }, { id: 'sedan', name: 'Sedan' }, { id: 'suv', name: 'SUV' }];
+const COLORS = ['#1e78ff', '#e0243a'];
+const LANES = [-4.2, 0, 4.2], TRAFFIC_SPEED = 30, CAMERA_MODES = ['cinematic', 'close', 'hood'];
+const FINISH_WAIT = 30; // seconds the second player gets after the winner finishes
+
+let THREE, scene, renderer, clock, world, gmcModel = null, PAINTS = [], peer = null;
+const race = { mode: 'loading', modeTime: 0, time: 0, count: 0, traffic: [], firstFinish: null };
+
+const players = [0, 1].map(i => ({
+  i, conn: null, deviceId: null, lastSeen: 0, url: '', remote: {}, keys: {},
+  car: 0, color: i, ready: false, mesh: null, frame: new RoadFrame(), camera: null,
+  camPos: { x: 0, y: 3, z: 8 }, camAim: { x: 0, y: 1, z: -8 }, camSnap: true, cameraMode: 0, ui: {}
+}));
+const linked = p => !!p.conn?.open;
+
+// ---------- lobby and HUD markup ----------
+for (const p of players) {
+  const slot = document.createElement('div');
+  slot.className = 'slot'; slot.style.setProperty('--c', COLORS[p.i]);
+  slot.innerHTML = `<h2>PLAYER ${p.i + 1}</h2><div class="card">
+    <div class="qr-frame"><div></div></div><p class="msg">Connecting…</p>
+    <button class="copy">Copy link</button><strong class="car"></strong><p class="state"></p></div>`;
+  $('lobby').append(slot);
+  const view = document.createElement('div');
+  view.className = 'view'; view.style.setProperty('--c', COLORS[p.i]);
+  view.innerHTML = `<div class="tag"></div><div class="note"></div>
+    <div class="dash"><div class="speed"><strong>0</strong><small>km/h</small></div>
+    <div class="meter rpm"><i></i></div><div class="meter nitro"><i></i></div></div>`;
+  $('views').append(view);
+  const q = (root, s) => root.querySelector(s);
+  p.ui = {
+    card: q(slot, '.card'), qrFrame: q(slot, '.qr-frame'), qr: q(slot, '.qr-frame div'), msg: q(slot, '.msg'), copy: q(slot, '.copy'),
+    car: q(slot, '.car'), state: q(slot, '.state'), tag: q(view, '.tag'), note: q(view, '.note'),
+    speed: q(view, '.speed strong'), rpm: q(view, '.rpm i'), nitro: q(view, '.nitro i')
+  };
+  p.ui.copy.onclick = async () => { try { await navigator.clipboard.writeText(p.url); p.ui.msg.textContent = 'Link copied'; } catch { p.ui.msg.textContent = p.url; } };
+}
+function refreshLobby() {
+  for (const p of players) {
+    const on = linked(p);
+    p.ui.qrFrame.hidden = on; p.ui.copy.hidden = on;
+    p.ui.msg.textContent = on ? 'Phone connected ✓' : p.url ? 'Apne phone se scan karo' : 'Connecting…';
+    p.ui.car.textContent = CARS[p.car].name;
+    p.ui.state.textContent = !on ? '' : p.ready ? 'READY' : 'Phone par car chuno, phir Ready dabao';
+    p.ui.card.classList.toggle('ready', p.ready);
+    sendLobby(p);
+  }
+}
+
+// ---------- phones ----------
+function send(p, data) { if (linked(p)) { try { p.conn.send(data); } catch (e) { console.warn(e); } } }
+function sendLobby(p) {
+  if (race.mode !== 'lobby') return;
+  send(p, { type: 'lobby', player: p.i + 1, carName: CARS[p.car].name, car: p.car, color: p.color, colors: PAINTS.map(c => '#' + c.toString(16).padStart(6, '0')), paintable: CARS[p.car].id !== 'gmc', ready: p.ready });
+}
+function accept(conn) {
+  const p = players[Number(conn.metadata?.player) - 1];
+  const id = conn.metadata?.id || conn.peer;
+  if (!p) { conn.on('open', () => conn.close()); return; }
+  // A second phone cannot take a seat that is in use. The same phone, or a silent one, can be replaced.
+  if (linked(p) && p.deviceId !== id && performance.now() - p.lastSeen < 3000) { conn.on('open', () => setTimeout(() => conn.close(), 100)); return; }
+  const old = p.conn; p.conn = conn; p.deviceId = id; p.lastSeen = performance.now();
+  if (old && old !== conn) old.close();
+  conn.on('open', () => { if (conn !== p.conn) return; refreshLobby(); showPauseQr(); });
+  conn.on('data', data => { if (conn === p.conn && data) onData(p, data); });
+  conn.on('close', () => lost(p, conn));
+  conn.on('error', () => lost(p, conn));
+}
+function lost(p, conn) {
+  if (conn !== p.conn) return;
+  p.conn = null; p.remote = {}; p.ready = false;
+  if (['countdown', 'playing'].includes(race.mode)) pause(`Player ${p.i + 1} disconnected`);
+  refreshLobby(); showPauseQr();
+}
+function onData(p, data) {
+  p.lastSeen = performance.now();
+  if (data.type === 'input') p.remote = data.buttons || {};
+  else if (data.type === 'pick' && race.mode === 'lobby') {
+    const car = Math.trunc(data.car), color = Math.trunc(data.color);
+    if (!CARS[car] || PAINTS[color] === undefined) return;
+    Object.assign(p, { car, color, ready: false }); buildCar(p); refreshLobby();
+  } else if (data.type === 'ready' && race.mode === 'lobby') {
+    p.ready = !!data.ready; audio.countdown(false); refreshLobby();
+    if (players.every(q => linked(q) && q.ready)) startRace();
+  } else if (data.type === 'pause') togglePause();
+  else if (data.type === 'restart' && ['paused', 'finished'].includes(race.mode)) startRace();
+  else if (data.type === 'camera') { p.cameraMode = (p.cameraMode + 1) % CAMERA_MODES.length; }
+}
+function startHost() {
+  const fail = text => { for (const p of players) p.ui.msg.textContent = text; };
+  if (!window.Peer) { fail('PeerJS load nahi hua. Internet check karke refresh karo.'); return; }
+  peer = new window.Peer(undefined, { debug: 1 });
+  peer.on('open', id => {
+    const base = location.href.split(/[?#]/)[0].replace(/[^/]*$/, '');
+    for (const p of players) {
+      p.url = `${base}controller.html?peer=${encodeURIComponent(id)}&p=${p.i + 1}`;
+      if (window.QRCode) { p.ui.qr.innerHTML = ''; new window.QRCode(p.ui.qr, { text: p.url, width: 144, height: 144, colorDark: '#101827', colorLight: '#ffffff', correctLevel: window.QRCode.CorrectLevel.M }); }
+    }
+    refreshLobby();
+  });
+  peer.on('connection', accept);
+  peer.on('error', () => fail('Connection problem. Refresh karke dobara try karo.'));
+  peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); });
+}
+
+// ---------- screens ----------
+function setMode(mode) { race.mode = mode; race.modeTime = 0; }
+function screens(id) {
+  for (const s of ['pause-screen', 'gameover-screen']) $(s).hidden = s !== id;
+  $('lobby').hidden = race.mode !== 'lobby';
+  const inRace = ['countdown', 'playing', 'paused'].includes(race.mode);
+  $('hud').hidden = !inRace; $('pause-btn').hidden = !inRace || race.mode === 'paused';
+  $('back-btn').hidden = race.mode !== 'lobby';
+}
+function toLobby() {
+  setMode('lobby'); resetRace(); banner('');
+  for (const p of players) p.ready = false;
+  screens(); refreshLobby();
+}
+function startRace() {
+  if (!players.every(linked)) { toLobby(); return; }
+  audio.unlock(); resetRace(); setMode('countdown'); screens(); banner('');
+}
+function pause(title = 'Paused') {
+  if (!['countdown', 'playing'].includes(race.mode)) return;
+  race.resume = { mode: race.mode, time: race.modeTime };
+  setMode('paused'); $('pause-title').textContent = title; screens('pause-screen'); showPauseQr();
+}
+function resume() {
+  if (race.mode !== 'paused' || !players.every(linked)) return;
+  setMode(race.resume.mode); race.modeTime = race.resume.time; screens();
+}
+function togglePause() { race.mode === 'paused' ? resume() : pause(); }
+function showPauseQr() {
+  const box = $('pause-qr'), p = players.find(q => !linked(q));
+  box.innerHTML = '';
+  $('resume-btn').disabled = !!p;
+  if (race.mode === 'paused' && p && p.url && window.QRCode) new window.QRCode(box, { text: p.url, width: 144, height: 144 });
+}
+let bannerTimer = 0;
+function banner(text, seconds = 1) { $('banner').textContent = text; bannerTimer = seconds; }
+
+// ---------- cars ----------
+function marker(p) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = COLORS[p.i]; g.fillRect(16, 8, 96, 48);
+  g.fillStyle = '#fff'; g.font = '800 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('P' + (p.i + 1), 64, 34);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthWrite: false }));
+  sprite.scale.set(1.5, .75, 1); sprite.position.set(0, 2.9, 0); return sprite;
+}
+function gmcCar() {
+  const g = new THREE.Group(), model = gmcModel.clone(true);
+  g.add(model);
+  for (const x of [-.75, .75]) { g.add(world.glow(0xff1525, .7, x, 1.05, 2.3)); g.add(world.glow(0xfff0c0, .9, x, 1, -2.3)); }
+  g.userData.wheels = [];
+  return g;
+}
+function buildCar(p) {
+  if (p.mesh) scene.remove(p.mesh);
+  const id = CARS[p.car].id;
+  p.mesh = new THREE.Group();
+  p.body = id === 'gmc' && gmcModel ? gmcCar() : world.makeCar(id === 'gmc' ? 'suv' : id, PAINTS[p.color]);
+  p.tag = marker(p);
+  p.mesh.add(p.body, p.tag); scene.add(p.mesh);
+}
+
+// ---------- loading ----------
+function setLoad(percent, label) {
+  $('loading-bar').style.width = percent + '%'; $('loading-percent').textContent = Math.round(percent) + '%';
+  if (label) $('loading-status').textContent = label;
+}
+function loadGmc(GLTFLoader) {
+  return new Promise(resolve => {
+    new GLTFLoader().load('./assets/gmc_sierra.glb', gltf => {
+      const model = gltf.scene;
+      const solid = o => o.isMesh && o.geometry.attributes.position.count > 4; // skip the baked ground shadow
+      model.traverse(o => {
+        if (!o.isMesh) return;
+        o.castShadow = o.receiveShadow = solid(o);
+        for (const m of [].concat(o.material)) { m.envMapIntensity = 1.25; if ('roughness' in m) m.roughness = Math.min(m.roughness, .8); }
+      });
+      model.rotation.set(0, Math.PI, 0); model.updateMatrixWorld(true);
+      const bounds = () => { const box = new THREE.Box3(); model.traverse(o => { if (solid(o)) box.expandByObject(o); }); return box; };
+      const size = bounds().getSize(new THREE.Vector3()), footprint = Math.max(size.x, size.z);
+      if (!(footprint > .01)) { resolve(null); return; }
+      model.scale.setScalar(4.6 / footprint); model.updateMatrixWorld(true);
+      const box = bounds(), center = box.getCenter(new THREE.Vector3());
+      model.position.set(-center.x, -box.min.y, -center.z);
+      resolve(model);
+    }, xhr => { if (xhr.lengthComputable) setLoad(Math.min(92, 20 + xhr.loaded / xhr.total * 72), 'Loading cars'); },
+    () => resolve(null));
+  });
+}
+async function init() {
+  setLoad(5, 'Loading engine');
+  const [three, loader, worldModule] = await Promise.all([
+    import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js'),
+    import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'),
+    import('./world.js')
+  ]);
+  THREE = three; PAINTS = worldModule.PAINTS;
+  setLoad(15, 'Building track');
+  scene = new THREE.Scene();
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
+  $('game-root').replaceChildren(renderer.domElement);
+  world = worldModule.createWorld(THREE, scene, renderer);
+  const styles = ['sport', 'sedan', 'suv'];
+  race.traffic = Array.from({ length: 24 }, (_, i) => {
+    const mesh = world.makeCar(styles[i % 3], PAINTS[i % PAINTS.length]); mesh.visible = false; scene.add(mesh);
+    return { mesh, active: false, s: 0, lat: 0 };
+  });
+  for (const p of players) p.camera = new THREE.PerspectiveCamera(58, 1, .1, 1500);
+  gmcModel = await loadGmc(loader.GLTFLoader);
+  if (!gmcModel) CARS.find(c => c.id === 'gmc').name = 'GMC (basic model)';
+  players.forEach(buildCar);
+  clock = new THREE.Clock();
+  window.addEventListener('resize', resize); resize();
+  $('loading-screen').hidden = true;
+  toLobby(); startHost(); animate();
+}
+function resize() {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+  renderer.setSize(innerWidth, innerHeight);
+}
+
+// ---------- simulation ----------
+function resetRace() {
+  Object.assign(race, { time: 0, count: 0, firstFinish: null });
+  for (const p of players) Object.assign(p, { speed: 0, s: 0, lat: p.i ? 3 : -3, latVel: 0, steer: 0, nitro: 100, nitroOn: false, finish: null, safe: 0, checkpoint: 1, shake: 0, camSnap: true, note: '', noteTime: 0 });
+  for (const t of race.traffic) { t.active = false; t.mesh.visible = false; }
+  for (let s = 90; s < 300; s += 70) addTraffic(s);
+}
+function addTraffic(s) {
+  const t = race.traffic.find(c => !c.active);
+  if (t) Object.assign(t, { active: true, s, lat: LANES[Math.floor(Math.random() * 3)] });
+}
+function inputs(p) {
+  const any = name => !!(p.keys[name] || p.remote[name]);
+  const left = any('left'), right = any('right');
+  const analog = clamp(Number(p.remote.steer) || 0, -1, 1);
+  return { accelerate: any('accelerate'), brake: any('brake'), nitro: any('nitro'), handbrake: any('handbrake'), steer: analog || (right ? 1 : 0) - (left ? 1 : 0) };
+}
+function note(p, text, seconds = 1) { p.note = text; p.noteTime = seconds; }
+function drive(p, dt, b) {
+  const nitro = b.nitro && p.nitro > 1 && p.speed > 8;
+  if (nitro && !p.nitroOn) audio.nitroStart();
+  p.nitroOn = nitro;
+  p.nitro = clamp(p.nitro + (nitro ? -26 : 7) * dt, 0, 100);
+  const offRoad = Math.abs(p.lat) > 6.3;
+  let target = b.accelerate ? 72 : 12, rate = b.accelerate ? .55 : .3;
+  if (nitro) { target = 92; rate = .9; }
+  if (b.brake) { target = 0; rate = 1.5; }
+  if (b.handbrake) { target = Math.min(target, 20); rate = .8; }
+  if (offRoad) target = Math.min(target, 34);
+  target *= level().speed;
+  p.shake = Math.max(p.shake, level().bump * p.speed / 72);
+  p.speed = damp(p.speed, target, offRoad && p.speed > target ? 1.6 : rate, dt);
+  p.steer = damp(p.steer, b.steer, b.steer ? 7 : 10, dt);
+  const v = p.speed, grip = Math.min(1, v / 14);
+  const wanted = p.steer * (b.handbrake ? 14 : 11) * grip - curvature(p.s) * v * v * .11;
+  p.latVel = damp(p.latVel, wanted, (b.handbrake ? 3 : 7) * level().grip, dt);
+  p.lat += p.latVel * dt;
+  if (Math.abs(p.lat) > 8.3) { p.lat = Math.sign(p.lat) * 8.3; p.latVel = 0; p.speed *= 1 - .6 * dt; p.shake = .5; }
+  p.s += v * dt;
+}
+// Traffic hits slow a car down instead of ending the race, so both players stay in it.
+function collisions() {
+  for (const p of players) {
+    if (p.finish !== null || p.safe > 0) continue;
+    const hit = race.traffic.find(t => t.active && Math.abs(t.s - p.s) < 4.3 && Math.abs(t.lat - p.lat) < 2);
+    if (!hit) continue;
+    p.speed = Math.min(p.speed * .35, 18); p.safe = 2; p.shake = 1; p.latVel = p.lat >= hit.lat ? 5 : -5;
+    audio.crash(); note(p, 'CRASH!');
+  }
+  const [a, b] = players;
+  if (a.finish === null && b.finish === null && Math.abs(a.s - b.s) < 4.4 && Math.abs(a.lat - b.lat) < 1.9) {
+    const side = a.lat <= b.lat ? -1 : 1, overlap = 1.9 - Math.abs(a.lat - b.lat);
+    a.lat += side * overlap / 2; b.lat -= side * overlap / 2;
+    a.latVel = side * 3; b.latVel = -side * 3;
+    const [rear, front] = a.s < b.s ? [a, b] : [b, a];
+    if (rear.speed > front.speed) { const mean = (rear.speed + front.speed) / 2; rear.speed = mean - 1; front.speed = mean + 1; }
+    a.shake = b.shake = .4;
+  }
+}
+function moveTraffic(dt) {
+  const last = Math.min(players[0].s, players[1].s), lead = Math.max(players[0].s, players[1].s);
+  let newest = 0;
+  for (const t of race.traffic) {
+    if (!t.active) continue;
+    t.s += TRAFFIC_SPEED * dt;
+    if (t.s < last - 45) t.active = false; else newest = Math.max(newest, t.s);
+  }
+  if (lead + 320 - newest > Math.max(65, 110 - lead / 60)) addTraffic(lead + 320);
+}
+const order = () => [...players].sort((a, b) => (a.finish ?? Infinity) - (b.finish ?? Infinity) || b.s - a.s);
+function finishRace() {
+  setMode('finished');
+  const [first, second] = order();
+  $('result-title').textContent = `Player ${first.i + 1} jeet gaya! 🏆`;
+  $('result-list').innerHTML = [first, second].map((p, i) => `${i + 1}. Player ${p.i + 1} · ${CARS[p.car].name} · ${p.finish !== null ? clock_(p.finish) : Math.floor(p.s) + ' m'}`).join('<br>');
+  screens('gameover-screen');
+}
+function update(dt) {
+  race.modeTime += dt;
+  if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').textContent = '';
+  if (race.mode === 'countdown') {
+    const n = Math.floor(race.modeTime) + 1;
+    if (n !== race.count && n <= 3) { race.count = n; banner(String(4 - n), .9); audio.countdown(false); }
+    if (race.modeTime >= 3) { banner('GO', .8); audio.countdown(true); setMode('playing'); }
+  } else if (race.mode === 'playing') {
+    race.time += dt;
+    for (const p of players) {
+      p.safe -= dt; p.noteTime -= dt; p.shake = Math.max(0, p.shake - dt * 2);
+      if (p.finish !== null) { p.speed = damp(p.speed, 0, .8, dt); p.s += p.speed * dt; p.lat = damp(p.lat, p.i ? 4 : -4, 1, dt); p.latVel = 0; p.steer = 0; continue; }
+      drive(p, dt, inputs(p));
+      if (p.checkpoint < 4 && p.s >= RACE_LENGTH * p.checkpoint / 4) { p.checkpoint++; audio.checkpoint(); note(p, 'CHECKPOINT'); }
+      if (p.s >= RACE_LENGTH) {
+        p.finish = race.time; race.firstFinish ??= race.time; audio.finish();
+        note(p, race.firstFinish === race.time ? 'FINISH! 🏆' : 'FINISH!', 1e9);
+      }
+    }
+    moveTraffic(dt); collisions();
+    if (players.every(p => p.finish !== null) || (race.firstFinish !== null && race.time - race.firstFinish > FINISH_WAIT)) finishRace();
+  } else if (race.mode === 'finished') {
+    for (const p of players) { p.speed = damp(p.speed, 0, .8, dt); p.s += p.speed * dt; }
+  }
+}
+
+// ---------- drawing ----------
+const spot = {}, look = {}, from = {};
+function cameraStep(p, dt) {
+  const v = p.speed, mode = CAMERA_MODES[p.cameraMode];
+  let rate = 6, fov = 60 + v * .2 + (p.nitroOn ? 7 : 0);
+  let eye = [-8.6 - v * .012, p.lat * .9, 3.25], aim = [13, p.lat * .65, 1.1];
+  if (mode === 'close') { eye = [-6.2, p.lat, 2.35]; aim = [12, p.lat * .85, 1.1]; }
+  if (mode === 'hood') { eye = [.4, p.lat, 2.25]; aim = [22, p.lat * .9, 1.1]; rate = 30; fov += 8; }
+  if (race.mode === 'lobby') { // slow orbit so each player can see the car they picked
+    const angle = race.modeTime * .5 + p.i * 2;
+    eye = [-Math.cos(angle) * 8, p.lat - Math.sin(angle) * 8, 2.6]; aim = [0, p.lat, .6]; fov = 50; rate = 20;
+  }
+  p.frame.at(eye[0], eye[1], from); p.frame.at(aim[0], aim[1], look);
+  const k = p.camSnap ? 1 : 1 - Math.exp(-rate * dt); p.camSnap = false;
+  p.camPos.x += (from.x - p.camPos.x) * k; p.camPos.y += (eye[2] - p.camPos.y) * k; p.camPos.z += (from.z - p.camPos.z) * k;
+  p.camAim.x += (look.x - p.camAim.x) * k; p.camAim.y += (aim[2] - p.camAim.y) * k; p.camAim.z += (look.z - p.camAim.z) * k;
+  const jolt = race.mode === 'playing' ? p.shake * .16 : 0;
+  p.camera.position.set(p.camPos.x + (Math.random() - .5) * jolt, p.camPos.y + (Math.random() - .5) * jolt, p.camPos.z);
+  p.camera.lookAt(p.camAim.x, p.camAim.y, p.camAim.z);
+  p.camera.fov = damp(p.camera.fov, fov, 3, dt); p.camera.updateProjectionMatrix();
+}
+// The scene is re-arranged around each player and drawn once into that player's half.
+function renderView(me, rect, dt) {
+  me.frame.update(me.s);
+  world.update(me.frame);
+  for (const p of players) {
+    const ds = p.s - me.s;
+    p.mesh.visible = ds > -50 && ds < 360 && !(p.safe > 0 && Math.floor(p.safe * 10) % 2);
+    if (p === me && CAMERA_MODES[me.cameraMode] === 'hood') p.mesh.visible = true;
+    me.frame.at(ds, p.lat, spot);
+    p.mesh.position.set(spot.x, 0, spot.z);
+    p.mesh.rotation.set(0, -spot.h - Math.atan2(p.latVel, Math.max(18, p.speed)) * .7 - p.steer * .03, 0);
+    p.tag.visible = p !== me && race.mode !== 'lobby';
+  }
+  for (const t of race.traffic) {
+    const ds = t.s - me.s; t.mesh.visible = race.mode !== 'lobby' && t.active && ds > -45 && ds < 360;
+    if (!t.mesh.visible) continue;
+    me.frame.at(ds, t.lat, spot); t.mesh.position.set(spot.x, 0, spot.z); t.mesh.rotation.y = -spot.h;
+  }
+  if (race.mode !== 'paused') { me.heading = (me.heading || 0) + curvature(me.s) * me.speed * dt; cameraStep(me, dt); }
+  world.horizon.rotation.y = me.heading || 0;
+  me.camera.aspect = rect.w / rect.h; me.camera.updateProjectionMatrix();
+  renderer.setViewport(rect.x, rect.y, rect.w, rect.h); renderer.setScissor(rect.x, rect.y, rect.w, rect.h);
+  renderer.render(scene, me.camera);
+}
+function draw(dt) {
+  const w = innerWidth, h = innerHeight, tall = h > w;
+  renderer.setScissorTest(true);
+  players.forEach((p, i) => renderView(p, tall ? { x: 0, y: i ? 0 : h / 2, w, h: h / 2 } : { x: i * w / 2, y: 0, w: w / 2, h }, dt));
+  if (race.mode !== 'paused') for (const t of race.traffic) if (t.active) for (const wheel of t.mesh.userData.wheels) wheel.spin.rotation.x -= TRAFFIC_SPEED / .38 * dt * wheel.dir;
+  if (race.mode === 'playing') for (const p of players) for (const wheel of p.body.userData.wheels) wheel.spin.rotation.x -= p.speed / .38 * dt * wheel.dir;
+  for (const p of players) {
+    const fx = p.body.userData.fx; if (!fx) continue;
+    const playing = race.mode === 'playing', braking = playing && inputs(p).brake;
+    for (const glow of fx.brakes) glow.visible = !!braking;
+    for (const flame of fx.flames) { flame.visible = playing && p.nitroOn; flame.scale.z = .8 + Math.random() * .5; }
+  }
+}
+function hud() {
+  const first = order()[0];
+  for (const p of players) {
+    p.ui.tag.textContent = `P${p.i + 1} · ${p === first ? '1st' : '2nd'}`;
+    p.ui.note.textContent = p.noteTime > 0 || p.finish !== null ? p.note : '';
+    p.ui.speed.textContent = Math.round(p.speed * 3.6);
+    p.ui.rpm.style.width = clamp(p.speed / 92 * 100, 0, 100) + '%';
+    p.ui.nitro.style.width = p.nitro + '%';
+    $('marker-' + p.i).style.left = clamp(p.s / RACE_LENGTH * 100, 0, 100) + '%';
+  }
+  $('race-time').textContent = clock_(race.time);
+}
+let sentAt = 0;
+function telemetry() {
+  const now = performance.now();
+  if (now - sentAt < 150) return;
+  sentAt = now;
+  if (race.mode === 'lobby') { players.forEach(sendLobby); return; }
+  for (const p of players) send(p, { type: 'raceState', mode: race.mode, progress: clamp(p.s / RACE_LENGTH, 0, 1), nitro: p.nitro });
+}
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), .05);
+  update(dt); draw(dt); hud(); telemetry();
+  // One engine sound, following whoever is going faster.
+  const p = players[0].speed >= players[1].speed ? players[0] : players[1], b = inputs(p);
+  audio.update({ active: ['countdown', 'playing'].includes(race.mode), speed: p.speed, throttle: b.accelerate, nitro: p.nitroOn, skid: b.handbrake ? 1 : 0, braking: b.brake, offRoad: Math.abs(p.lat) > 6.3 });
+}
+
+// ---------- laptop buttons and keyboard (P1: WASD, Shift, Space · P2: arrows, Enter, /) ----------
+const KEYS = {
+  a: [0, 'left'], d: [0, 'right'], w: [0, 'accelerate'], s: [0, 'brake'], shift: [0, 'nitro'], ' ': [0, 'handbrake'],
+  arrowleft: [1, 'left'], arrowright: [1, 'right'], arrowup: [1, 'accelerate'], arrowdown: [1, 'brake'], enter: [1, 'nitro'], '/': [1, 'handbrake']
+};
+const onKey = down => e => {
+  const key = e.key.toLowerCase(), map = KEYS[key];
+  if (map) { if (['countdown', 'playing'].includes(race.mode)) e.preventDefault(); players[map[0]].keys[map[1]] = down; }
+  if (down && !e.repeat && (key === 'escape' || key === 'p')) togglePause();
+};
+window.addEventListener('keydown', e => { audio.unlock(); onKey(true)(e); });
+window.addEventListener('keyup', onKey(false));
+window.addEventListener('blur', () => { for (const p of players) p.keys = {}; });
+window.addEventListener('pointerdown', () => audio.unlock());
+window.addEventListener('pagehide', () => peer?.destroy());
+window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+$('pause-btn').onclick = () => pause();
+$('resume-btn').onclick = resume;
+$('restart-btn').onclick = startRace;
+$('again-btn').onclick = startRace;
+$('cars-btn').onclick = toLobby;
+$('cars-btn-2').onclick = toLobby;
+$('sound-toggle').onclick = () => { audio.setEnabled(!audio.enabled); if (audio.enabled) audio.unlock(); $('sound-toggle').classList.toggle('off', !audio.enabled); $('sound-toggle').setAttribute('aria-pressed', String(audio.enabled)); };
+
+init().catch(err => { console.error('APEX 2P boot failed', err); setLoad(99, 'Load nahi hua. Internet check karke page refresh karo.'); });

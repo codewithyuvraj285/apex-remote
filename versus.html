@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#07080d">
+  <title>APEX — 2 Players</title><link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/game.css"><link rel="stylesheet" href="css/versus.css">
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+  <main id="game-shell">
+    <div id="game-root" aria-label="Two player 3D racing game"></div>
+    <div class="split-line" id="split-line"></div>
+
+    <section class="lobby" id="lobby" hidden></section>
+
+    <section class="hud" id="hud" hidden>
+      <div class="progress"><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i><b></b><span class="m1" id="marker-0">1</span><span class="m2" id="marker-1">2</span></div>
+      <div class="timer" id="race-time">0:00.0</div>
+      <div class="views" id="views"></div>
+    </section>
+    <div class="banner" id="banner" aria-live="polite"></div>
+
+    <section class="screen-layer modal-layer" id="pause-screen" hidden><div class="modal-card"><h2 id="pause-title">Paused</h2><div id="pause-qr"></div><button class="primary-btn" id="resume-btn">Resume</button><button class="secondary-btn" id="restart-btn">Restart</button><button class="secondary-btn" id="cars-btn">Change car</button></div></section>
+    <section class="screen-layer modal-layer" id="gameover-screen" hidden><div class="modal-card"><h2 id="result-title"></h2><div id="result-list"></div><button class="primary-btn" id="again-btn">Rematch</button><button class="secondary-btn" id="cars-btn-2">Change car</button><a class="secondary-btn link-btn" href="index.html">Main menu</a></div></section>
+
+    <section class="loading-screen" id="loading-screen" aria-live="polite">
+      <img class="hero-logo" src="assets/apex-logo.png" alt="">
+      <div class="loading-track"><i id="loading-bar"></i></div>
+      <p><span id="loading-status">Loading</span> · <b id="loading-percent">0%</b></p>
+    </section>
+
+    <a class="round-btn back" id="back-btn" href="index.html" aria-label="Back to main menu">←</a>
+    <button class="round-btn sound" id="sound-toggle" aria-label="Sound" aria-pressed="true">♪</button>
+    <button class="round-btn pause" id="pause-btn" aria-label="Pause" hidden>Ⅱ</button>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script type="module" src="js/versus.js"></script>
+</body></html>

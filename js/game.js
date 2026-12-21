@@ -1,5 +1,6 @@
 import { GameLink } from './network.js';
 import { RoadFrame, RACE_LENGTH, curvature } from './track.js';
+import { level } from './levels.js';
 import { RaceAudio } from './audio.js';
 
 let THREE, GLTFLoader, scene, camera, renderer, clock, world, player, truck, brakeGlows = [], link, controllerUrl = '';
@@ -236,13 +237,15 @@ function drive(dt, b) {
   if (b.brake) { target = 0; rate = 1.5; }
   if (b.handbrake) { target = Math.min(target, 20); rate = .8; }
   if (offRoad) target = Math.min(target, 34);
+  target *= level().speed;
+  state.shake = Math.max(state.shake, level().bump * state.speed / 72);
   state.speed = damp(state.speed, target, offRoad && state.speed > target ? 1.6 : rate, dt);
   // Steering eases in like a real rack; corners push the car outwards.
   state.steer = damp(state.steer, b.steer, b.steer ? 7 : 10, dt);
   const v = state.speed, grip = Math.min(1, v / 14);
   const push = curvature(state.s) * v * v * .11;
   const wanted = state.steer * (b.handbrake ? 14 : 11) * grip - push;
-  state.latVel = damp(state.latVel, wanted, b.handbrake ? 3 : 7, dt);
+  state.latVel = damp(state.latVel, wanted, (b.handbrake ? 3 : 7) * level().grip, dt);
   state.lat += state.latVel * dt;
   if (Math.abs(state.lat) > 8.3) { state.lat = Math.sign(state.lat) * 8.3; state.latVel = 0; state.speed *= 1 - .6 * dt; state.shake = .5; }
   state.s += v * dt;

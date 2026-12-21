@@ -46,6 +46,7 @@ h2{margin:0 0 4px;font-size:22px;font-weight:800}
 .pause{left:68px;bottom:22px}
 .phone-dot{position:absolute;z-index:6;top:20px;right:20px;width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:0 0 10px var(--red)}
 .phone-dot.connected{background:#4be39b;box-shadow:0 0 10px #4be39b}
+.versus-link{display:inline-block;min-width:150px;text-align:center;text-decoration:none;color:#fff;font:700 14px Manrope,system-ui,sans-serif}
 .loading-screen{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#07080d;font-size:13px;color:#c6ccd8}
 .loading-track{width:min(320px,70vw);height:5px;border-radius:5px;background:#ffffff1c;overflow:hidden}
 .loading-track i{display:block;width:0;height:100%;background:linear-gradient(90deg,#b90d28,#ff6a7a);transition:width .25s}

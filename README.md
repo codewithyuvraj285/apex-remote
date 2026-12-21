@@ -23,6 +23,17 @@ Open `http://localhost:8080` on the laptop. For phone pairing on the same Wi-Fi,
 
 Keyboard: `A/D` or arrows to steer, `W/↑` accelerate, `S/↓` brake, `Shift` nitro, `Space` handbrake, `C` camera, `P`/`Esc` pause.
 
+## 2 players (split screen)
+
+1. On the laptop, open the game and choose **2 Players** (no phone needs to be connected first).
+2. Player 1 scans the left QR code, Player 2 scans the right one. Each needs their own phone.
+3. On each phone choose a car and colour, then press **Ready**. The race starts when both are ready.
+4. First to 3.6 km wins. Traffic hits slow you down instead of ending the race. The other player gets 30 seconds to finish.
+
+Keyboard during a race: Player 1 `WASD` + `Shift` + `Space`; Player 2 arrows + `Enter` + `/`.
+
+Code: `versus.html`, `js/versus.js`, `css/versus.css`.
+
 ## GitHub Pages deployment
 
 1. Create a GitHub repository and upload the contents of this folder to its `main` branch (keep the folder contents at repository root).

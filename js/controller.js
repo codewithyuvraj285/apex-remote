@@ -1,5 +1,7 @@
 (()=>{'use strict';
-const $=id=>document.getElementById(id),hostId=new URLSearchParams(location.search).get('peer');
+const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),hostId=params.get('peer'),player=params.get('p'); // p is set only in 2 player mode
+let deviceId=Math.random().toString(36).slice(2),lobby=null;
+try{deviceId=sessionStorage.getItem('apex-device')||deviceId;sessionStorage.setItem('apex-device',deviceId);}catch{}
 const pad=$('pad'),zone=$('wheel-zone'),wheel=$('wheel'),restart=$('restart');
 let peer=null,conn=null,retry=null,lastVibrate=0,wheelPointer=null,grabAngle=0,angle=0,spring=0;
 const MAX=120;
@@ -8,7 +10,7 @@ const held={};
 function vibrate(ms=10){if(navigator.vibrate&&Date.now()-lastVibrate>60){navigator.vibrate(ms);lastVibrate=Date.now();}}
 function send(){if(conn?.open)conn.send({type:'input',buttons:{...buttons}});}
 function command(type){if(conn?.open){conn.send({type});vibrate(20);}}
-function online(ok){$('offline').hidden=ok;if(!ok){restart.hidden=true;releaseAll();}}
+function online(ok){$('offline').hidden=ok;if(!ok){restart.hidden=true;$('lobby').hidden=true;releaseAll();}}
 // Keeps trying, so a game refresh or a short network drop recovers by itself.
 function reconnect(){clearTimeout(retry);online(false);if(hostId)retry=setTimeout(connect,2000);}
 function connect(){
@@ -17,7 +19,7 @@ function connect(){
   const me=peer=new Peer(undefined,{debug:1});
   clearTimeout(retry);retry=setTimeout(()=>{if(me===peer&&!conn?.open)connect();},12000);
   me.on('open',()=>{
-    const link=conn=me.connect(hostId,{reliable:true,serialization:'json'});
+    const link=conn=me.connect(hostId,{reliable:true,serialization:'json',metadata:{player,id:deviceId}});
     link.on('open',()=>{clearTimeout(retry);online(true);vibrate(40);});
     link.on('data',onData);
     link.on('close',()=>{if(me===peer)reconnect();});
@@ -25,8 +27,25 @@ function connect(){
   });
   me.on('error',()=>{if(me===peer)reconnect();});
 }
+// 2 player mode: the game owns the choice, the phone only shows it and asks for changes.
+function showLobby(data){
+  lobby=data;
+  if($('lobby').hidden){releaseAll();$('lobby').hidden=false;restart.hidden=true;}
+  $('lobby-player').textContent='PLAYER '+data.player;$('car-name').textContent=data.carName;
+  const box=$('swatches');
+  if(box.childElementCount!==data.colors.length)box.replaceChildren(...data.colors.map((c,i)=>{const b=document.createElement('button');b.type='button';b.style.background=c;b.setAttribute('aria-label','Colour '+(i+1));b.onclick=()=>pick(lobby.car,i);return b;}));
+  [...box.children].forEach((b,i)=>b.classList.toggle('on',i===data.color));
+  box.style.visibility=data.paintable?'visible':'hidden';
+  $('ready').textContent=data.ready?'Ready ✓ (waiting)':'Ready';$('ready').classList.toggle('on',data.ready);
+}
+function pick(car,color){if(conn?.open){conn.send({type:'pick',car,color});vibrate(20);}}
+$('car-prev').onclick=()=>lobby&&pick((lobby.car+4)%5,lobby.color);
+$('car-next').onclick=()=>lobby&&pick((lobby.car+1)%5,lobby.color);
+$('ready').onclick=()=>{if(lobby&&conn?.open){conn.send({type:'ready',ready:!lobby.ready});vibrate(30);}};
 function onData(data){
+  if(data?.type==='lobby'){showLobby(data);return;}
   if(data?.type!=='raceState')return;
+  $('lobby').hidden=true;
   const over=data.mode==='gameover'||data.mode==='finished';
   if(over&&restart.hidden)vibrate(120);
   restart.hidden=!(over||data.mode==='paused');

@@ -1,5 +1,6 @@
 // Scene construction. THREE is injected because it is loaded lazily.
 import { STYLES, buildBody, buildWheel } from './carmodel.js';
+import { level } from './levels.js';
 import { RACE_LENGTH, curvature } from './track.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -77,7 +78,8 @@ export function createWorld(THREE, scene, renderer) {
   const grass = canvasTexture(256, 256, (g, w, h) => speckle(g, w, h, [52, 70, 42], 20, 9000, 3));
   grass.repeat.set(6, 1);
   const barrier = canvasTexture(64, 64, (g, w, h) => { g.fillStyle = '#aab3bd'; g.fillRect(0, 0, w, h); g.fillStyle = '#59636e'; g.fillRect(0, h * .3, w, 7); g.fillRect(0, h * .66, w, 7); g.fillStyle = '#e8eef5'; g.fillRect(0, h * .18, w, 5); g.fillRect(0, h * .54, w, 5); });
-  ribbon(-6.5, 6.5, 0, 0, 14, std(0xffffff, .82, .05, { map: asphalt }));
+  const roadMaterial = std(0xffffff, .82, .05, { map: asphalt });
+  ribbon(-6.5, 6.5, 0, 0, 14, roadMaterial);
   for (const s of [-1, 1]) {
     ribbon(s * 6.5, s * 7.4, .012, .07, 4, std(0xffffff, .6, 0, { map: kerb }));
     ribbon(s * 7.4, s * 9.6, .0, -.02, 5, std(0xffffff, 1, 0, { map: gravel }));
@@ -148,7 +150,7 @@ export function createWorld(THREE, scene, renderer) {
     glass: std(0x0d1a26, .06, .9, { envMapIntensity: 1.6 }), trim: std(0x0c0e12, .55, .3), chrome: std(0xd9dee6, .12, 1),
     tyre: std(0x101113, .93), rim: std(0xc3c9d2, .22, 1), disc: std(0x555b63, .4, .9), caliper: std(0xd1162c, .4, .4),
     headlight: std(0xffffff, .1, .2, { emissive: 0xfff1cf, emissiveIntensity: 2.2 }),
-    taillight: std(0x7a0510, .2, .2, { emissive: 0xff1020, emissiveIntensity: 1.6 }), plate: std(0xf1f1e8, .5)
+    taillight: std(0x7a0510, .2, .2, { emissive: 0xff1020, emissiveIntensity: 1.6 }), plate: std(0xf1f1e8, .5), stripe: std(0xf4f6f8, .3, .35)
   };
   const geometry = part => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(part.positions, 3)); g.setIndex(part.indices); g.computeVertexNormals(); return g; };
   const cache = {};
@@ -158,16 +160,35 @@ export function createWorld(THREE, scene, renderer) {
     s.scale.set(size, size, 1); s.position.set(x, y, z); return s;
   }
   const shadowTexture = canvasTexture(64, 128, g => { g.filter = 'blur(7px)'; g.fillStyle = '#000'; g.fillRect(12, 14, 40, 100); });
+  const beamTexture = canvasTexture(64, 128, g => { const r = g.createLinearGradient(0, 128, 0, 0); r.addColorStop(0, '#fff9'); r.addColorStop(1, '#fff0'); g.filter = 'blur(5px)'; g.fillStyle = r; g.beginPath(); g.moveTo(22, 128); g.lineTo(42, 128); g.lineTo(60, 4); g.lineTo(4, 4); g.fill(); });
+  // Brake lights, nitro flames and headlight beam for the racing car.
+  function addEffects(car, z0, z1) {
+    const additive = (color, opacity, extra) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...extra });
+    const brakes = [-.6, 0, .6].map(x => glow(0xff1020, x ? 1.5 : 1, x, .82, z1 + .12));
+    const flames = [-.38, -.18, .18, .38].map(x => {
+      const flame = new THREE.Group();
+      for (const [radius, length, color] of [[.09, .9, 0x2a7bff], [.045, .5, 0xdff4ff]]) {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, length, 12, 1, true), additive(color, .85));
+        cone.rotation.x = Math.PI / 2; cone.position.z = length / 2; flame.add(cone);
+      }
+      flame.position.set(x, .5, z1 + .11); return flame;
+    });
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(5, 11), additive(0xfff1cf, .35, { map: beamTexture }));
+    beam.rotation.x = -Math.PI / 2; beam.position.set(0, .05, z0 - 5.5);
+    for (const o of [...brakes, ...flames]) o.visible = false;
+    car.add(...brakes, ...flames, beam); car.userData.fx = { brakes, flames };
+  }
   function makeCar(style, color) {
     const st = STYLES[style];
-    cache[style] ||= { body: Object.entries(buildBody(style)).map(([n, p]) => [n, geometry(p)]), wheel: Object.entries(buildWheel(st.wheelR)).map(([n, p]) => [n, geometry(p)]) };
+    cache[style] ||= { body: Object.entries(buildBody(style)).map(([n, p]) => [n, geometry(p)]), wheel: Object.entries(buildWheel(st.wheelR, st.racing)).map(([n, p]) => [n, geometry(p)]) };
     const car = new THREE.Group(), paint = new THREE.MeshPhysicalMaterial({ color, roughness: .28, metalness: .65, clearcoat: 1, clearcoatRoughness: .08 });
+    if (st.racing) { paint.roughness = .18; paint.clearcoatRoughness = .03; paint.envMapIntensity = 1.8; }
     const add = (parent, name, geo) => { const m = new THREE.Mesh(geo, name === 'paint' ? paint : materials[name]); if (name !== 'paint') materials[name].side = THREE.DoubleSide; else paint.side = THREE.DoubleSide; m.castShadow = true; parent.add(m); };
     for (const [n, g] of cache[style].body) add(car, n, g);
     car.userData.wheels = [];
     for (const x of [-1, 1]) for (const z of st.wheelZ) {
       const holder = new THREE.Group(), spin = new THREE.Group();
-      holder.position.set(x * st.track, st.wheelR, z); holder.rotation.y = x < 0 ? Math.PI : 0;
+      holder.position.set(x * st.track, st.wheelR, z); holder.rotation.y = x < 0 ? Math.PI : 0; holder.scale.x = st.tyreWidth || 1;
       for (const [n, g] of cache[style].wheel) add(spin, n, g);
       holder.add(spin); car.add(holder); car.userData.wheels.push({ spin, dir: x });
     }
@@ -175,6 +196,7 @@ export function createWorld(THREE, scene, renderer) {
     blob.rotation.x = -Math.PI / 2; blob.position.y = .03; car.add(blob);
     const rearZ = st.body[st.body.length - 1][0], belt = st.body[st.body.length - 1][3];
     for (const x of [-.52, .52]) car.add(glow(0xff2030, .8, x, belt - .1, rearZ + .08));
+    if (st.racing) addEffects(car, st.body[0][0], rearZ);
     return car;
   }
 
@@ -214,5 +236,14 @@ export function createWorld(THREE, scene, renderer) {
       if (g.visible) { frame.at(ds, 0, tmp); g.position.set(tmp.x, 0, tmp.z); g.rotation.y = -tmp.h; }
     }
   }
+  const dirt = canvasTexture(256, 256, (g, w, h) => speckle(g, w, h, [139, 100, 62], 45, 7000, 4));
+  dirt.wrapS = dirt.wrapT = THREE.RepeatWrapping; dirt.colorSpace = asphalt.colorSpace; dirt.anisotropy = asphalt.anisotropy;
+  function applyLevel() {
+    const l = level();
+    roadMaterial.map = l.dirt ? dirt : asphalt; roadMaterial.roughness = l.dirt ? 1 : .82; roadMaterial.needsUpdate = true;
+    scene.fog.color.setHex(l.fog[0]); scene.fog.near = l.fog[1]; scene.fog.far = l.fog[2];
+    renderer.toneMappingExposure = l.exposure;
+  }
+  applyLevel(); addEventListener('levelchange', applyLevel);
   return { update, makeCar, glow, horizon, sun };
 }

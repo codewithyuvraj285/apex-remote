@@ -1,0 +1,28 @@
+.link-btn{display:inline-block;text-decoration:none;text-align:center;color:#fff;font:700 14px Manrope,system-ui,sans-serif}
+.modal-card .link-btn{width:200px}
+.round-btn.back{display:grid;place-items:center;left:18px;bottom:72px;color:#fff;text-decoration:none}
+.split-line{position:absolute;z-index:2;left:50%;top:0;bottom:0;width:3px;margin-left:-1.5px;background:#000}
+.lobby{position:absolute;inset:0;z-index:4;display:grid;grid-template-columns:1fr 1fr}
+.slot{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:20px 12px;min-height:0}
+.slot h2{padding:6px 18px;border-radius:999px;background:var(--c);font-size:18px}
+.card{display:flex;flex-direction:column;align-items:center;gap:8px;width:min(300px,100%);padding:14px;border-radius:18px;border:2px solid var(--c);background:rgba(13,15,24,.9)}
+.card p{margin:0;font-size:13px;color:#c6ccd8;text-align:center;word-break:break-all}
+.card strong{font-size:18px}
+.card .qr-frame{width:164px;height:164px;padding:10px}
+.card button{padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:var(--glass);font-size:12px}
+.card.ready{box-shadow:0 0 28px var(--c)}
+.views{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr}
+.view{position:relative}
+.tag{position:absolute;top:80px;left:18px;padding:6px 14px;border-radius:999px;background:var(--c);font-weight:800;font-size:14px}
+.view .dash{right:14px;bottom:16px}
+.note{position:absolute;left:0;right:0;top:38%;text-align:center;font-size:26px;font-weight:800;text-shadow:0 3px 16px #000}
+.progress span.m1,.progress span.m2{top:-6px;width:20px;height:20px;border:2px solid #fff;border-radius:50%;background:#1e78ff;font:800 11px/16px Manrope,system-ui,sans-serif;text-align:center}
+.progress span.m2{top:-4px;background:#e0243a}
+#pause-qr{background:#fff;padding:10px;border-radius:12px}
+#pause-qr:empty{display:none}
+#result-list{text-align:center;margin-bottom:8px;line-height:1.9;font-variant-numeric:tabular-nums}
+@media(orientation:portrait){
+  .split-line{left:0;right:0;top:50%;bottom:auto;width:auto;height:3px;margin:-1.5px 0 0}
+  .lobby,.views{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+}
+@media(max-height:560px){.card .qr-frame{width:124px;height:124px}.card .qr-frame>div{transform:scale(.72);transform-origin:0 0}.slot{padding:8px}}
