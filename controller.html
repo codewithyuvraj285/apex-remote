@@ -2,39 +2,49 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#10070a"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="css/controller.css">
+<meta name="theme-color" content="#1d2c49"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="css/controller.css">
 <title>APEX Remote</title></head>
 <body>
-<main class="remote-app">
-  <header><img class="apex-logo" src="assets/apex-logo.png" alt="APEX"><div class="connection"><i id="status-dot"></i><span id="status-text">CONNECTING…</span></div></header>
-  <section class="mode-picker" aria-label="Steering mode">
-    <span class="section-label">STEERING MODE</span>
-    <div class="mode-options">
-      <button class="mode-option active" id="mode-buttons" type="button" aria-pressed="true"><span class="mode-icon">↔</span><span><b>BUTTONS</b><small>LEFT / RIGHT</small></span></button>
-      <button class="mode-option" id="mode-wheel" type="button" aria-pressed="false"><span class="mode-icon">◉</span><span><b>STEERING WHEEL</b><small>TOUCH & TURN</small></span></button>
-    </div>
-  </section>
-  <section class="controls-area">
-    <div class="steering-panel" id="button-steering">
-      <button class="steer-control" data-control="left" type="button" aria-label="Steer left"><span>←</span><small>LEFT</small></button>
-      <button class="steer-control" data-control="right" type="button" aria-label="Steer right"><span>→</span><small>RIGHT</small></button>
-    </div>
-    <div class="steering-panel wheel-panel" id="wheel-steering" hidden>
-      <div class="wheel-instruction">DRAG LEFT OR RIGHT TO STEER</div>
-      <div class="wheel-touch-zone" id="wheel-touch-zone" role="application" aria-label="Touch steering wheel">
-        <div class="steering-wheel" id="steering-wheel"><div class="wheel-ring"><div class="wheel-spoke top"></div><div class="wheel-spoke left"></div><div class="wheel-spoke right"></div><div class="wheel-hub">A</div></div></div>
-      </div>
-      <div class="wheel-caption"><span>← LEFT</span><span>CENTER</span><span>RIGHT →</span></div>
-    </div>
-    <div class="remote-actions"><button id="remote-restart" type="button" hidden>↻ RESTART RACE</button></div>
-    <div class="drive-controls">
-      <button class="drive-control brake-control" data-control="brake" type="button"><span class="pedal-icon">Ⅱ</span><b>BRAKE</b></button>
-      <button class="drive-control accelerate-control" data-control="accelerate" type="button"><span class="pedal-icon">▲</span><b>ACCELERATE</b></button>
-    </div>
-  </section>
-  <footer><span>APEX · MOBILE REMOTE</span><span id="link-hint">LEFT/RIGHT SELECT · ACCELERATE OK · BRAKE BACK</span></footer>
-  <div class="rotate-hint"><span>↻</span><b>ROTATE YOUR PHONE</b><small>APEX remote works best in landscape mode.</small></div>
-  <div class="toast" id="toast">Connect to the game using its QR code.</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-chev" viewBox="0 0 48 48"><path d="M8 8l18 16L8 40V30l7-6-7-6zM24 8l18 16-18 16V30l7-6-7-6z" fill="currentColor"/></symbol>
+  <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f6f9"/><stop offset=".5" stop-color="#9ea6b2"/><stop offset="1" stop-color="#d5dae1"/></linearGradient>
+  <radialGradient id="leather" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#4a4e57"/><stop offset="1" stop-color="#121318"/></radialGradient>
+</defs></svg>
+<main class="pad" id="pad">
+  <button class="round pause" id="pause" type="button" aria-label="Pause"><svg viewBox="0 0 48 48"><path d="M14 11h7v26h-7zM27 11h7v26h-7z" fill="#fff"/></svg></button>
+  <div class="progress" aria-label="Race progress"><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i><b></b><span id="marker"></span></div>
+  <button class="round camera" id="camera" type="button" aria-label="Change camera"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="3.5"><path d="M8 16h8l3-5h10l3 5h8v21H8z"/><circle cx="24" cy="26" r="6.5"/></svg></button>
+  <button class="round swap" id="swap" type="button" aria-label="Switch between arrows and steering wheel"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><circle cx="24" cy="24" r="16"/><circle cx="24" cy="24" r="4"/><path d="M8 23h12M28 23h12M24 28v12"/></svg></button>
+
+  <button class="round nitro" data-control="nitro" type="button" aria-label="Nitro"><svg viewBox="0 0 48 48"><g transform="rotate(45 24 24)" fill="#ffe11a"><rect x="16" y="14" width="16" height="30" rx="7"/><rect x="21" y="8" width="6" height="7"/><rect x="17" y="4" width="14" height="4" rx="2"/><path d="M20 36V23h3l3 7v-7h3v13h-3l-3-7v7z" fill="#41444c"/></g></svg></button>
+
+  <div class="arrows" id="arrows">
+    <button class="round steer left" data-control="left" type="button" aria-label="Steer left"><svg viewBox="0 0 48 48" style="transform:scaleX(-1)"><use href="#i-chev"/></svg></button>
+    <button class="round steer right" data-control="right" type="button" aria-label="Steer right"><svg viewBox="0 0 48 48"><use href="#i-chev"/></svg></button>
+  </div>
+  <div class="wheel-zone" id="wheel-zone" role="slider" aria-label="Steering wheel" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" hidden>
+    <svg id="wheel" viewBox="0 0 200 200">
+      <circle cx="100" cy="100" r="86" fill="none" stroke="#07080a" stroke-width="27"/>
+      <circle cx="100" cy="100" r="86" fill="none" stroke="url(#leather)" stroke-width="23"/>
+      <circle cx="100" cy="100" r="92" fill="none" stroke="#e8d9b0" stroke-width="1.2" stroke-dasharray="3 4" opacity=".55"/>
+      <circle cx="100" cy="100" r="80" fill="none" stroke="#e8d9b0" stroke-width="1.2" stroke-dasharray="3 4" opacity=".55"/>
+      <path d="M93 2h14v24H93z" fill="#ffe11a"/>
+      <path d="M24 86c25-6 45-8 52 0l6 22c-18 3-38 4-56 10zM176 86c-25-6-45-8-52 0l-6 22c18 3 38 4 56 10zM84 118h32l-6 56H90z" fill="url(#metal)" stroke="#3a3f48" stroke-width="2"/>
+      <circle cx="46" cy="100" r="5" fill="#22252c"/><circle cx="154" cy="100" r="5" fill="#22252c"/><circle cx="100" cy="156" r="5" fill="#22252c"/>
+      <path d="M66 84q34-16 68 0l-7 36q-27 17-54 0z" fill="url(#leather)" stroke="#000" stroke-width="2"/>
+      <circle cx="100" cy="102" r="15" fill="#c9122b" stroke="url(#metal)" stroke-width="3"/>
+      <path d="M100 92l9 18h-5l-4-9-4 9h-5z" fill="#fff"/>
+    </svg>
+  </div>
+
+  <button class="round restart" id="restart" type="button" aria-label="Race again" hidden><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M37 16a15 15 0 1 0 2 12"/><path d="M39 7v11H28"/></svg></button>
+
+  <button class="round handbrake" data-control="handbrake" type="button" aria-label="Handbrake"><svg viewBox="0 0 48 48"><circle cx="23" cy="25" r="17" fill="#c9ced6"/><circle cx="23" cy="25" r="11" fill="none" stroke="#7b818c" stroke-width="3" stroke-dasharray="2 4"/><circle cx="23" cy="25" r="6" fill="#41444c"/><path d="M24 6c11 0 19 8 19 19l-9 1c0-6-4-10-10-10z" fill="#e0243a"/></svg></button>
+  <button class="pedal brake" data-control="brake" type="button" aria-label="Brake"><i></i><i></i><i></i></button>
+  <button class="pedal gas" data-control="accelerate" type="button" aria-label="Accelerate"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></button>
+
+  <div class="offline" id="offline" role="status" aria-label="Not connected"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M20 28l-5 5a7 7 0 0 1-10-10l7-7a7 7 0 0 1 9-1M28 20l5-5a7 7 0 0 1 10 10l-7 7a7 7 0 0 1-9 1M7 7l34 34"/></svg></div>
+  <div class="rotate" aria-label="Rotate your phone"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="8" width="20" height="32" rx="4"/><path d="M7 30a19 19 0 0 0 8 12M15 36v6H9M41 18a19 19 0 0 0-8-12M33 12V6h6"/></svg></div>
 </main>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="js/controller.js"></script>
 </body></html>

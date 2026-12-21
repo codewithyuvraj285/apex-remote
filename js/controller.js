@@ -1,24 +1,76 @@
 (()=>{'use strict';
-const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),hostId=params.get('peer');
-const statusText=$('status-text'),dot=$('status-dot'),toast=$('toast'),hint=$('link-hint');
-let peer=null,conn=null,connected=false,sendLoop=null,lastVibrate=0,mode='buttons',wheelPointer=null,wheelStartX=0,wheelAngle=0;
-const buttons={left:false,right:false,accelerate:false,brake:false,nitro:false};
-function status(ok,msg){connected=ok;dot.classList.toggle('connected',ok);statusText.textContent=ok?'CONNECTED':msg||'DISCONNECTED';hint.textContent=ok?'GAME LINK ACTIVE':'WAITING FOR GAME';toast.textContent=ok?'Connected — ready to drive':msg||'Connection unavailable';}
-function requestLandscape(){try{if(screen.orientation?.lock)screen.orientation.lock('landscape').catch(()=>{});}catch(e){}}
-document.addEventListener('pointerdown',requestLandscape,{once:true});
-function connect(){if(!hostId){status(false,'OPEN FROM GAME QR');toast.textContent='Scan the QR code shown on the APEX game screen.';return;}if(!window.Peer){status(false,'NETWORK ERROR');return;}peer=new Peer(undefined,{debug:1});const timer=setTimeout(()=>{if(!connected)status(false,'SIGNALING TIMEOUT');},14000);peer.on('open',()=>{conn=peer.connect(hostId,{reliable:true,serialization:'json'});conn.on('open',()=>{clearTimeout(timer);status(true);sendLoop=setInterval(send,30);});conn.on('data',data=>{if(data?.type==='raceOver'||(data?.type==='raceState'&&data.mode==='gameover')){$('remote-restart').hidden=false;toast.textContent='RACE OVER! Tap RACE AGAIN to restart on the game screen.';}else if(data?.type==='raceStarted'||(data?.type==='raceState'&&data.mode==='playing')){$('remote-restart').hidden=true;toast.textContent='DRIVING: LEFT/RIGHT steer · ACCELERATE drives · BRAKE slows';}else if(data?.type==='raceState'&&['menu','paused'].includes(data.mode)){$('remote-restart').hidden=true;toast.textContent='MENU: LEFT/RIGHT select · ACCELERATE = OK · BRAKE = BACK';}});conn.on('close',()=>{clearInterval(sendLoop);status(false,'GAME DISCONNECTED');$('remote-restart').hidden=true;});conn.on('error',()=>status(false,'CONNECTION ERROR'));});peer.on('error',err=>{clearTimeout(timer);status(false,err.type==='peer-unavailable'?'GAME SESSION NOT FOUND':'SIGNALING ERROR');});peer.on('disconnected',()=>status(false,'SIGNALING LOST'));}
+const $=id=>document.getElementById(id),hostId=new URLSearchParams(location.search).get('peer');
+const pad=$('pad'),zone=$('wheel-zone'),wheel=$('wheel'),restart=$('restart');
+let peer=null,conn=null,retry=null,lastVibrate=0,wheelPointer=null,grabAngle=0,angle=0,spring=0;
+const MAX=120;
+const buttons={left:false,right:false,accelerate:false,brake:false,nitro:false,handbrake:false,steer:0};
+const held={};
+function vibrate(ms=10){if(navigator.vibrate&&Date.now()-lastVibrate>60){navigator.vibrate(ms);lastVibrate=Date.now();}}
 function send(){if(conn?.open)conn.send({type:'input',buttons:{...buttons}});}
-$('remote-restart').addEventListener('click',()=>{if(!conn?.open){toast.textContent='Connect to the game first.';return;}conn.send({type:'restart'});toast.textContent='Restart request sent…';vibrate();});
-function vibrate(){if(navigator.vibrate&&Date.now()-lastVibrate>130){navigator.vibrate(8);lastVibrate=Date.now();}}
-function setControl(name,value,el){buttons[name]=value;el?.classList.toggle('pressed',value);if(value)vibrate();send();}
-document.querySelectorAll('[data-control]').forEach(el=>{const name=el.dataset.control;el.addEventListener('pointerdown',e=>{e.preventDefault();if(el.setPointerCapture)el.setPointerCapture(e.pointerId);setControl(name,true,el);});const release=e=>{e.preventDefault();setControl(name,false,el);};el.addEventListener('pointerup',release);el.addEventListener('pointercancel',release);el.addEventListener('lostpointercapture',()=>setControl(name,false,el));});
-function chooseMode(next){mode=next;$('mode-buttons').classList.toggle('active',next==='buttons');$('mode-wheel').classList.toggle('active',next==='wheel');$('mode-buttons').setAttribute('aria-pressed',String(next==='buttons'));$('mode-wheel').setAttribute('aria-pressed',String(next==='wheel'));$('button-steering').hidden=next!=='buttons';$('wheel-steering').hidden=next!=='wheel';buttons.left=false;buttons.right=false;wheelAngle=0;$('steering-wheel').style.transform='rotate(0deg)';send();}
-$('mode-buttons').addEventListener('click',()=>chooseMode('buttons'));$('mode-wheel').addEventListener('click',()=>chooseMode('wheel'));
-const zone=$('wheel-touch-zone'),wheel=$('steering-wheel');
-function wheelDown(e){e.preventDefault();wheelPointer=e.pointerId;wheelStartX=e.clientX;zone.setPointerCapture?.(e.pointerId);vibrate();}
-function wheelMove(e){if(wheelPointer!==e.pointerId)return;e.preventDefault();const dx=e.clientX-wheelStartX;wheelAngle=Math.max(-115,Math.min(115,dx*.95));wheel.style.transform='rotate('+wheelAngle+'deg)';const steer=Math.abs(wheelAngle)>13;buttons.left=steer&&wheelAngle<0;buttons.right=steer&&wheelAngle>0;send();}
-function wheelUp(e){if(wheelPointer!==e.pointerId)return;wheelPointer=null;buttons.left=false;buttons.right=false;wheelAngle=0;wheel.style.transform='rotate(0deg)';send();}
-zone.addEventListener('pointerdown',wheelDown);zone.addEventListener('pointermove',wheelMove);zone.addEventListener('pointerup',wheelUp);zone.addEventListener('pointercancel',wheelUp);zone.addEventListener('lostpointercapture',wheelUp);
-function releaseAll(){Object.keys(buttons).forEach(k=>buttons[k]=false);document.querySelectorAll('.pressed').forEach(el=>el.classList.remove('pressed'));wheelPointer=null;wheelAngle=0;wheel.style.transform='rotate(0deg)';send();}
-document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll();});window.addEventListener('pagehide',()=>{releaseAll();if(peer)peer.destroy();});connect();
+function command(type){if(conn?.open){conn.send({type});vibrate(20);}}
+function online(ok){$('offline').hidden=ok;if(!ok){restart.hidden=true;releaseAll();}}
+// Keeps trying, so a game refresh or a short network drop recovers by itself.
+function reconnect(){clearTimeout(retry);online(false);if(hostId)retry=setTimeout(connect,2000);}
+function connect(){
+  if(!hostId||!window.Peer){online(false);return;}
+  if(peer)peer.destroy();
+  const me=peer=new Peer(undefined,{debug:1});
+  clearTimeout(retry);retry=setTimeout(()=>{if(me===peer&&!conn?.open)connect();},12000);
+  me.on('open',()=>{
+    const link=conn=me.connect(hostId,{reliable:true,serialization:'json'});
+    link.on('open',()=>{clearTimeout(retry);online(true);vibrate(40);});
+    link.on('data',onData);
+    link.on('close',()=>{if(me===peer)reconnect();});
+    link.on('error',()=>{if(me===peer)reconnect();});
+  });
+  me.on('error',()=>{if(me===peer)reconnect();});
+}
+function onData(data){
+  if(data?.type!=='raceState')return;
+  const over=data.mode==='gameover'||data.mode==='finished';
+  if(over&&restart.hidden)vibrate(120);
+  restart.hidden=!(over||data.mode==='paused');
+  $('marker').style.left=(data.progress||0)*100+'%';
+  document.querySelector('.nitro').classList.toggle('empty',data.nitro<4);
+}
+setInterval(send,40);
+document.querySelectorAll('[data-control]').forEach(el=>{
+  const name=el.dataset.control;
+  const set=on=>{buttons[name]=on;el.classList.toggle('pressed',on);if(on)vibrate();send();};
+  el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture?.(e.pointerId);held[name]=e.pointerId;set(true);});
+  const release=e=>{if(held[name]!==e.pointerId)return;delete held[name];set(false);};
+  ['pointerup','pointercancel','lostpointercapture'].forEach(t=>el.addEventListener(t,release));
+});
+// Steering wheel: grab anywhere and turn it round like a real one.
+const pointerAngle=e=>{const r=zone.getBoundingClientRect();return Math.atan2(e.clientY-r.top-r.height/2,e.clientX-r.left-r.width/2)*180/Math.PI;};
+function setWheel(a){
+  const notch=Math.round(a/20)!==Math.round(angle/20);
+  angle=Math.max(-MAX,Math.min(MAX,a));wheel.style.transform=`rotate(${angle}deg)`;
+  const steer=Math.abs(angle)<4?0:angle/(MAX*.8);
+  buttons.steer=Math.max(-1,Math.min(1,steer));buttons.left=buttons.steer<-.35;buttons.right=buttons.steer>.35;
+  zone.setAttribute('aria-valuenow',String(Math.round(buttons.steer*100)));
+  if(notch&&wheelPointer!==null)vibrate(6);
+}
+function springBack(){angle*=.78;if(Math.abs(angle)<1)angle=0;setWheel(angle);if(angle)spring=requestAnimationFrame(springBack);else send();}
+zone.addEventListener('pointerdown',e=>{e.preventDefault();cancelAnimationFrame(spring);wheelPointer=e.pointerId;grabAngle=pointerAngle(e);zone.setPointerCapture?.(e.pointerId);vibrate();});
+zone.addEventListener('pointermove',e=>{if(e.pointerId!==wheelPointer)return;const now=pointerAngle(e);let d=now-grabAngle;if(d>180)d-=360;if(d<-180)d+=360;grabAngle=now;setWheel(angle+d);send();});
+const drop=e=>{if(e.pointerId!==wheelPointer)return;wheelPointer=null;cancelAnimationFrame(spring);springBack();};
+['pointerup','pointercancel','lostpointercapture'].forEach(t=>zone.addEventListener(t,drop));
+function releaseAll(){
+  Object.keys(buttons).forEach(k=>buttons[k]=k==='steer'?0:false);Object.keys(held).forEach(k=>delete held[k]);
+  document.querySelectorAll('.pressed').forEach(el=>el.classList.remove('pressed'));
+  cancelAnimationFrame(spring);wheelPointer=null;angle=0;wheel.style.transform='rotate(0deg)';send();
+}
+function setMode(wheelMode){releaseAll();pad.classList.toggle('wheel-mode',wheelMode);zone.hidden=!wheelMode;$('arrows').hidden=wheelMode;try{localStorage.setItem('apex-wheel',wheelMode?'1':'0');}catch{}}
+const tap=(el,fn)=>el.addEventListener('pointerdown',e=>{e.preventDefault();el.classList.add('pressed');setTimeout(()=>el.classList.remove('pressed'),150);vibrate();fn();});
+tap($('swap'),()=>setMode(zone.hidden));
+tap($('pause'),()=>command('pause'));
+tap($('camera'),()=>command('camera'));
+restart.addEventListener('click',()=>command('restart'));
+document.addEventListener('pointerdown',()=>{try{const p=document.documentElement.requestFullscreen?.();Promise.resolve(p).then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{});}catch{}},{once:true});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll();else if(!conn?.open)connect();});
+window.addEventListener('pagehide',()=>{releaseAll();peer?.destroy();});
+try{if(localStorage.getItem('apex-wheel')==='1')setMode(true);}catch{}
+connect();
 })();

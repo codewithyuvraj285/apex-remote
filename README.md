@@ -16,13 +16,12 @@ Open `http://localhost:8080` on the laptop. For phone pairing on the same Wi-Fi,
 
 ## Play
 
-1. Start the game in a laptop/desktop browser.
-2. Select **Connect Phone**. The game creates a PeerJS session and displays a QR code when signaling is ready.
-3. Scan the QR code using the phone camera. Open the controller page in the mobile browser.
-4. Wait for **CONNECTED** on the phone and **PHONE CONNECTED** on the game screen.
-5. Hold the steering, throttle, brake, or nitro controls. The Pause button pauses/resumes the game.
+1. Open the game on a laptop, choose **Connect phone** and scan the QR code.
+2. Start the race from the laptop or the phone (accelerator = OK, left/right = move highlight, brake = back).
+3. Phone: arrows or steering wheel (wheel icon toggles), nitro, handbrake, brake, accelerator, camera, pause. A restart button appears when paused or when the race ends.
+4. Race 3.6 km with three checkpoints.
 
-Keyboard fallback: `A/D` or `←/→` to steer, `W/↑` to accelerate, `S/↓` to brake, `Shift` for nitro, `P` or `Esc` to pause.
+Keyboard: `A/D` or arrows to steer, `W/↑` accelerate, `S/↓` brake, `Shift` nitro, `Space` handbrake, `C` camera, `P`/`Esc` pause.
 
 ## GitHub Pages deployment
 
@@ -47,32 +46,10 @@ Keyboard fallback: `A/D` or `←/→` to steer, `W/↑` to accelerate, `S/↓` t
 - Mobile controller requires internet access to reach the hosted page and signaling broker. On the same Wi-Fi, local hosting is possible, but phone browsers generally require HTTPS for PWA installation and some APIs.
 - For production hardening, configure a trusted TURN server, pin CDN dependencies locally, and run browser-device QA across target devices. This package has passed JavaScript syntax checks; a real phone-to-laptop pairing session has not been physically tested in this environment.
 
+## Code map
 
-## Upgrade notes
-- Player vehicle: supplied `assets/gmc_sierra.glb` model (with a procedural fallback if the model cannot load).
-- Visuals: refreshed cockpit HUD, road markings, roadside scenery, chase camera, and polished menus.
-- Remote: redesigned for landscape orientation; portrait view shows a rotate prompt. Some browsers only permit orientation lock after a user gesture, so rotate the phone manually if the browser does not lock automatically.
-- Audio: synthesized engine tone and collision effect using Web Audio; tap **START ENGINE** to enable audio.
-- The game requires internet for its CDN-hosted Three.js/PeerJS/QR/font assets and free WebRTC signaling. The phone sends inputs directly to the game over WebRTC after pairing.
-
-
-## Premium Redline UI update
-- Added the supplied APEX RUN car artwork as the branded loading-screen visual.
-- Loading progress waits for the GMC Sierra GLB model request to complete before showing 100% and revealing the game menu.
-- Added a premium red/black racing HUD and matching landscape mobile cockpit styling.
-- Mobile controller requests landscape orientation where the browser/device supports it; portrait mode displays a rotate prompt.
-
-
-## Startup flow update
-- Opening the page shows the menu and QR pairing immediately; no loading overlay appears on entry.
-- Three.js and GLTFLoader are dynamically imported only after START RACE is pressed.
-- The game world and GMC Sierra GLB load at that point; progress reaches 100% only after the model loads or the built-in fallback is ready.
-- The large GLB is no longer part of service-worker installation precache, keeping first page install lighter. Runtime caching stores it after fetch.
-- Phone pairing starts immediately on page entry, independently of the 3D engine.
-
-
-## APEX identity and console remote
-- Product name and browser titles simplified to APEX.
-- The supplied APEX artwork is used on the phone controller header at compact size.
-- The phone controller is redesigned as a landscape console-style gamepad with directional pad, live speed display, nitro, pause, brake and throttle face buttons.
-- The supplied GMC Sierra GLB is the player car. The procedural car generator is retained only for AI traffic; the player no longer has a procedural body underneath the GLB.
+- `js/track.js`: track layout (edit `SEGMENTS` to change corners, `RACE_LENGTH` for race distance).
+- `js/world.js`: sky, road, scenery, gantries, car meshes.
+- `js/carmodel.js`: traffic car geometry.
+- `js/game.js`: driving physics, traffic, cinematic camera, menus.
+- `js/audio.js`: synthesised sound effects.

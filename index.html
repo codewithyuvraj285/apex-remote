@@ -2,37 +2,44 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-  <meta name="theme-color" content="#090305"><meta name="description" content="A 3D arcade racing game controlled by your phone.">
+  <meta name="theme-color" content="#07080d"><meta name="description" content="A 3D racing game controlled by your phone.">
   <title>APEX — Racing</title><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="css/game.css">
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 </head>
 <body>
   <main id="game-shell">
     <div id="game-root" aria-label="3D racing game"></div>
-    <section class="loading-screen" id="loading-screen" aria-live="polite">
-      <div class="loading-aura"></div>
-      <div class="loading-content">
-        <img class="loading-logo" src="assets/apex-logo.png" alt="APEX racing logo">
-        <div class="loading-brand">APEX</div>
-        <div class="loading-kicker">NEXT-GEN ARCADE RACING</div>
-        <div class="loading-track"><i id="loading-bar"></i></div>
-        <div class="loading-meta"><span id="loading-status">INITIALIZING RACE ENGINE</span><b id="loading-percent">0%</b></div>
-        <div class="loading-foot">PLEASE WAIT · PREPARING YOUR DRIVE</div>
+    <div class="bar bar-top"></div><div class="bar bar-bottom"></div>
+
+    <section class="screen-layer start-layer" id="start-screen">
+      <img class="hero-logo" src="assets/apex-logo.png" alt="APEX">
+      <div class="actions"><button class="primary-btn" id="start-btn">Start race</button><button class="secondary-btn" id="pair-btn">Connect phone</button></div>
+    </section>
+
+    <section class="hud" id="hud" hidden>
+      <div class="progress"><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i><b></b><span id="progress-marker"></span></div>
+      <div class="timer" id="race-time">0:00.0</div>
+      <div class="dash">
+        <div class="speed"><strong id="speed">0</strong><small>km/h</small></div>
+        <div class="meter rpm"><i id="rpm-bar"></i></div><div class="meter nitro"><i id="nitro-bar"></i></div>
       </div>
     </section>
-    <div class="vignette"></div>
-    <header class="topbar"><a class="brand" href="#" aria-label="Apex"><img class="brand-logo" src="assets/apex-logo.png" alt="Apex"></a><div class="top-status"><span class="live-dot"></span><span id="remote-status">REMOTE NOT CONNECTED</span></div></header>
-    <section class="hud" id="hud" hidden>
-      <div class="hud-left"><div class="metric"><span class="eyebrow">DISTANCE</span><strong><span id="distance">0</span><small> M</small></strong></div><div class="metric score-metric"><span class="eyebrow">SCORE</span><strong id="score">000000</strong></div></div>
-      <div class="hud-right"><div class="speed"><strong id="speed">0</strong><span>KM/H</span></div><div class="rpm-wrap"><div class="rpm-label"><span>RPM</span><span id="rpm-value">0</span></div><div class="rpm-track"><i id="rpm-bar"></i></div></div><div class="nitro-wrap"><span class="eyebrow">NITRO</span><div class="nitro-track"><i id="nitro-bar"></i></div></div></div>
+    <div class="banner" id="banner" aria-live="polite"></div>
+
+    <section class="screen-layer modal-layer" id="pause-screen" hidden><div class="modal-card"><h2>Paused</h2><button class="primary-btn" id="resume-btn">Resume</button><button class="secondary-btn" id="restart-btn">Restart</button></div></section>
+    <section class="screen-layer modal-layer" id="gameover-screen" hidden><div class="modal-card"><h2 id="result-title">Finish!</h2><strong class="result" id="result-value"></strong><button class="primary-btn" id="again-btn">Race again</button><button class="secondary-btn" id="menu-btn">Menu</button></div></section>
+
+    <section class="pair-panel" id="pair-panel" hidden><button class="close-btn" id="close-pair" aria-label="Close">×</button><h2>Connect phone</h2><div class="qr-frame"><div id="qr-code"></div></div><p id="pair-message">Connecting…</p><button class="secondary-btn" id="copy-controller">Copy link</button></section>
+
+    <section class="loading-screen" id="loading-screen" aria-live="polite" hidden>
+      <img class="hero-logo" src="assets/apex-logo.png" alt="">
+      <div class="loading-track"><i id="loading-bar"></i></div>
+      <p><span id="loading-status">Loading</span> · <b id="loading-percent">0%</b></p>
     </section>
-    <div class="bottom-hint" id="bottom-hint">WASD / ARROW KEYS · OR CONNECT YOUR PHONE</div><button class="sound-toggle" id="sound-toggle" aria-label="Toggle sound">♫ SOUND ON</button><div class="vehicle-tag"><span>GARAGE / 01</span><b>GMC SIERRA · 4X4</b></div>
-    <section class="screen-layer" id="start-screen"><div class="hero-copy"><div class="eyebrow accent">APEX MOTORSPORT / SEASON 01</div><h1>FEEL THE<br><em>REDLINE.</em></h1><p>Connect your phone first, then start the engine. The 3D car and track load only when you are ready to race.</p><div class="hero-actions"><button class="primary-btn" id="start-btn">START RACE <span>↗</span></button><button class="secondary-btn" id="pair-btn">CONNECT PHONE</button></div><div class="key-help">STEER <b>← →</b> &nbsp; ACCELERATE <b>W / ↑</b> &nbsp; BRAKE <b>S / ↓</b> &nbsp; NITRO <b>SHIFT</b></div></div><div class="start-side"><div class="orbit"><div class="orbit-ring"></div><div class="orbit-core">AR</div></div><div class="side-caption">01 / GMC SIERRA 4X4<br><span>ENGINEERED TO DOMINATE.</span></div></div></section>
-    <section class="pair-panel" id="pair-panel" hidden><button class="close-btn" id="close-pair">×</button><div class="eyebrow accent">WIRELESS LINK</div><h2>PAIR YOUR<br> <em>CONTROLLER.</em></h2><p>Scan this QR code with your phone. When the status says PHONE CONNECTED, close this panel and press START RACE.</p><div class="qr-frame"><div id="qr-code"></div></div><div class="pair-code" id="pair-code">INITIALIZING SECURE LINK…</div><div class="pair-state"><span class="live-dot"></span><span id="pair-message">Waiting for phone…</span></div><button class="secondary-btn wide" id="copy-controller">COPY CONTROLLER LINK</button><p class="tiny-note">Free WebRTC signaling needs internet. Once paired, controls travel directly phone-to-game.</p></section>
-    <section class="screen-layer pause-layer" id="pause-screen" hidden><div class="modal-card"><div class="eyebrow accent">RACE PAUSED</div><h2>TAKE A<br><em>BREATHER.</em></h2><button class="primary-btn" id="resume-btn">RESUME RACE ↗</button><button class="secondary-btn" id="restart-btn">RESTART RUN</button></div></section>
-    <section class="screen-layer pause-layer" id="gameover-screen" hidden><div class="modal-card"><div class="eyebrow accent">RUN COMPLETE</div><h2>THAT'S A<br><em>WRAP.</em></h2><div class="final-score"><span>FINAL SCORE</span><strong id="final-score">000000</strong></div><button class="primary-btn" id="again-btn">RACE AGAIN ↗</button><button class="secondary-btn" id="menu-btn">MAIN MENU</button></div></section>
-    <button class="pause-fab" id="pause-btn" aria-label="Pause game" hidden>Ⅱ</button>
-    <footer class="footer"><span>APEX RUN <b>·</b> ARCADE SERIES</span><span>BUILT TO DRIVE</span></footer>
+
+    <span class="phone-dot" id="remote-status" title="Phone not connected"></span>
+    <button class="round-btn sound" id="sound-toggle" aria-label="Sound" aria-pressed="true">♪</button>
+    <button class="round-btn pause" id="pause-btn" aria-label="Pause" hidden>Ⅱ</button>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
