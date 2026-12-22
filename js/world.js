@@ -20,15 +20,30 @@ export function createWorld(THREE, scene, renderer) {
 
   // ---------- sky, sun, reflections ----------
   const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uDay: { value: 0 } },
     vertexShader: 'varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `varying vec3 v; void main(){
+    fragmentShader: `uniform float uDay; varying vec3 v;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y); }
+    void main(){
       float y = v.y;
       vec3 col = mix(vec3(0.98,0.52,0.30), vec3(0.36,0.32,0.52), smoothstep(0.0,0.22,y));
       col = mix(col, vec3(0.05,0.10,0.24), smoothstep(0.18,0.75,y));
       col = mix(col, vec3(0.16,0.13,0.17), smoothstep(0.0,-0.08,y));
       float s = max(dot(v, normalize(vec3(-0.35,0.13,-1.0))), 0.0);
       col += vec3(1.0,0.72,0.42) * (pow(s,900.0)*2.0 + pow(s,24.0)*0.45);
+      if (uDay > 0.0) {
+        vec3 day = mix(vec3(0.88,0.84,0.72), vec3(0.40,0.60,0.88), smoothstep(0.0,0.25,y));
+        day = mix(day, vec3(0.12,0.31,0.70), smoothstep(0.2,0.8,y));
+        vec2 cp = v.xz / (y + 0.35) * 1.6;
+        float cl = vnoise(cp*1.2)*0.55 + vnoise(cp*2.6)*0.3 + vnoise(cp*5.0)*0.15;
+        day = mix(day, vec3(1.0), smoothstep(0.5,0.85,cl) * smoothstep(0.02,0.25,y) * 0.85);
+        day = mix(day, vec3(0.36,0.40,0.33), smoothstep(0.0,-0.08,y));
+        float s2 = max(dot(v, normalize(vec3(-0.35,0.5,-1.0))), 0.0);
+        day += vec3(1.0,0.9,0.7) * (pow(s2,1200.0)*3.0 + pow(s2,18.0)*0.35);
+        col = mix(col, day, uDay);
+      }
       gl_FragColor = vec4(col,1.0);
       #include <colorspace_fragment>
     }`
@@ -49,7 +64,7 @@ export function createWorld(THREE, scene, renderer) {
   envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 20), skyMat));
   scene.environment = pmrem.fromScene(envScene, .02).texture;
   scene.fog = new THREE.Fog(0x8a5a5c, 90, 390);
-  scene.add(new THREE.HemisphereLight(0xaec4ff, 0x2a2320, .9));
+  const hemi = new THREE.HemisphereLight(0xaec4ff, 0x2a2320, .9); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffc08a, 2.6);
   sun.position.set(-18, 22, -14); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 40, bottom: -40, near: 1, far: 90 });
@@ -65,7 +80,7 @@ export function createWorld(THREE, scene, renderer) {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
     material.side = THREE.DoubleSide;
     const mesh = new THREE.Mesh(geo, material); mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
-    ribbons.push({ geo, pos, uv, left, right, yl, yr, tile });
+    ribbons.push({ geo, pos, uv, left, right, yl, yr, tile, mesh });
   }
   const asphalt = canvasTexture(512, 512, (g, w, h) => {
     speckle(g, w, h, [52, 54, 60], 20, 26000);
@@ -78,6 +93,12 @@ export function createWorld(THREE, scene, renderer) {
   const grass = canvasTexture(256, 256, (g, w, h) => speckle(g, w, h, [52, 70, 42], 20, 9000, 3));
   grass.repeat.set(6, 1);
   const barrier = canvasTexture(64, 64, (g, w, h) => { g.fillStyle = '#aab3bd'; g.fillRect(0, 0, w, h); g.fillStyle = '#59636e'; g.fillRect(0, h * .3, w, 7); g.fillRect(0, h * .66, w, 7); g.fillStyle = '#e8eef5'; g.fillRect(0, h * .18, w, 5); g.fillRect(0, h * .54, w, 5); });
+  const meadow = canvasTexture(256, 256, (g, w, h) => {
+    speckle(g, w, h, [78, 102, 48], 28, 9000, 3);
+    for (let i = 0; i < 16; i++) { g.fillStyle = 'rgba(150,112,68,.32)'; g.beginPath(); g.ellipse(rand(0, w), rand(0, h), rand(10, 30), rand(6, 16), rand(0, 3), 0, 7); g.fill(); }
+    for (let i = 0; i < 90; i++) { g.fillStyle = ['#f3e27a', '#f4f4f0', '#e58aa8'][i % 3]; g.fillRect(rand(0, w), rand(0, h), 2, 2); }
+  });
+  meadow.repeat.copy(grass.repeat); meadow.wrapS = meadow.wrapT = THREE.RepeatWrapping; meadow.colorSpace = grass.colorSpace; meadow.anisotropy = grass.anisotropy;
   const roadMaterial = std(0xffffff, .82, .05, { map: asphalt });
   ribbon(-6.5, 6.5, 0, 0, 14, roadMaterial);
   for (const s of [-1, 1]) {
@@ -87,15 +108,33 @@ export function createWorld(THREE, scene, renderer) {
     ribbon(s * 9.5, s * 9.5, .28, 1.02, 4, std(0xffffff, .35, .75, { map: barrier }));
   }
 
+  const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  function terr(s, lat) { // extra ground height beside the road (open-world level)
+    const a = Math.abs(lat), k = Math.max(0, a - 46) / 24;
+    return smooth(8, 18, a) * .35 * (.6 * Math.sin(s * .031 + lat * .12) + .4 * Math.sin(s * .017 - lat * .2 + 1.3) + .3 * Math.sin(s * .09 + lat * .31)) + 7 * k * k;
+  }
+  const TC = 16, terrain = [-1, 1].map(side => {
+    const n = (ROWS + 1) * (TC + 1), idx = [];
+    for (let i = 0; i < ROWS; i++) for (let j = 0; j < TC; j++) { const a = i * (TC + 1) + j, b = a + TC + 1; idx.push(...(side > 0 ? [a, a + 1, b, a + 1, b + 1, b] : [a, b, a + 1, a + 1, b, b + 1])); }
+    const geo = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = new Float32Array(n * 3);
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, std(0xffffff, 1, 0, { map: meadow, vertexColors: true, side: THREE.DoubleSide }));
+    mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.visible = false; scene.add(mesh);
+    return { side, geo, pos, uv, col, mesh };
+  });
+
   // ---------- roadside objects, placed by track distance ----------
   const SPAN = 440, props = [];
+  let currentTag = null, currentSway = 0;
   function instanced(geo, material, items, shadow = false) {
     const mesh = new THREE.InstancedMesh(geo, material, items.length); mesh.castShadow = shadow; mesh.frustumCulled = false; scene.add(mesh);
-    props.push({ mesh, items });
+    props.push({ mesh, items, tag: currentTag, sway: currentSway });
   }
   const spread = (n, make) => Array.from({ length: n }, (_, i) => make(i));
+  currentTag = 'normal';
   for (const s of [-1, 1]) instanced(new THREE.BoxGeometry(.14, 1.1, .14), std(0x6d7782, .5, .6), spread(110, i => ({ s: i * 4, lat: s * 9.65, y: .55, k: 1, r: 0 })));
 
+  currentTag = null;
   const jitter = (geo, amount) => { const p = geo.attributes.position, seen = new Map();
     for (let i = 0; i < p.count; i++) { const key = [p.getX(i), p.getY(i), p.getZ(i)].map(v => v.toFixed(2)).join();
       if (!seen.has(key)) seen.set(key, rand(1 - amount, 1 + amount)); const k = seen.get(key); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
@@ -109,6 +148,7 @@ export function createWorld(THREE, scene, renderer) {
   instanced(jitter(new THREE.IcosahedronGeometry(1.3, 1), .25), std(0x567232, .95), oaks.map(p => ({ ...p, y: 4.4, lat: p.lat + .9 })));
   instanced(jitter(new THREE.DodecahedronGeometry(.8, 0), .3), std(0x6c655f, 1), spread(55, i => ({ s: i * 8 + rand(0, 6), lat: (i % 2 ? 1 : -1) * rand(10.6, 15), y: .2, k: rand(.3, 1.1), r: rand(0, 6) })));
 
+  currentTag = 'normal';
   // street lamps with glowing heads
   const lamps = spread(12, i => ({ s: i * (SPAN / 12), lat: i % 2 ? 10.4 : -10.4, y: 0, k: 1, r: 0 }));
   instanced(new THREE.CylinderGeometry(.08, .13, 7, 8), std(0x39414b, .4, .8), lamps.map(p => ({ ...p, y: 3.5 })));
@@ -124,6 +164,7 @@ export function createWorld(THREE, scene, renderer) {
   instanced(new THREE.BoxGeometry(9, 1, 9), std(0xffffff, .5, .3, { map: windows, emissive: 0xffffff, emissiveMap: windows, emissiveIntensity: .45 }), towers.map(t => ({ ...t, y: t.h / 2, sy: t.h })));
   instanced(new THREE.BoxGeometry(6, 1.6, 6), std(0x1b1f29, .7, .2), towers.map(t => ({ ...t, y: t.h + .8 })));
 
+  currentTag = null;
   // chevron boards on the outside of real corners (fixed track positions)
   const chevron = dir => canvasTexture(128, 96, (g, w, h) => {
     g.fillStyle = '#c8102e'; g.fillRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 17;
@@ -144,6 +185,97 @@ export function createWorld(THREE, scene, renderer) {
     if (end) { const line = new THREE.Mesh(new THREE.PlaneGeometry(13, 1.6), std(0xffffff, .8, 0, { map: checker })); line.rotation.x = -Math.PI / 2; line.position.y = .025; g.add(line); }
     scene.add(g); return { g, s };
   });
+
+  // ---------- open-world off-road scenery (only shown in the off-road level) ----------
+  currentTag = 'wild'; currentSway = .02;
+  const wild = spread(170, i => ({ s: i * 2.6 + rand(0, 2), lat: (i % 2 ? 1 : -1) * (8.5 + Math.pow(Math.random(), 1.5) * 50), y: 0, k: rand(.8, 1.5), r: rand(0, 6) }));
+  const smoothN = geo => { // weld normals by position so foliage shades softly
+    const p = geo.attributes.position, key = i => p.getX(i).toFixed(3) + ',' + p.getY(i).toFixed(3) + ',' + p.getZ(i).toFixed(3), acc = new Map(), n = new Float32Array(p.count * 3);
+    const ix = geo.index ? geo.index.array : null, at = i => ix ? ix[i] : i, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+    for (let t = 0; t < (ix ? ix.length : p.count); t += 3) {
+      const tri = [at(t), at(t + 1), at(t + 2)]; A.fromBufferAttribute(p, tri[0]); B.fromBufferAttribute(p, tri[1]); C.fromBufferAttribute(p, tri[2]);
+      const f = B.clone().sub(A).cross(C.clone().sub(A));
+      for (const v of tri) { const k = key(v); acc.set(k, (acc.get(k) || new THREE.Vector3()).add(f)); }
+    }
+    for (let i = 0; i < p.count; i++) { const s = acc.get(key(i)).clone().normalize(); n.set([s.x, s.y, s.z], i * 3); }
+    geo.setAttribute('normal', new THREE.BufferAttribute(n, 3)); return geo;
+  };
+  const tint = (geo, lo, hi, dx = 0, dy = 0, dz = 0) => {
+    geo.translate(dx, dy, dz); geo.computeBoundingBox(); const { min, max } = geo.boundingBox, p = geo.attributes.position, c = [], A = new THREE.Color(lo), B = new THREE.Color(hi), M = new THREE.Color();
+    for (let i = 0; i < p.count; i++) { M.copy(A).lerp(B, (p.getY(i) - min.y) / (max.y - min.y || 1)); c.push(M.r, M.g, M.b); }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return geo;
+  };
+  const merge = list => {
+    const pos = [], nor = [], col = [], idx = []; let off = 0;
+    for (const g of list) {
+      const p = g.attributes.position, n = g.attributes.normal, c = g.attributes.color;
+      for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(c.getX(i), c.getY(i), c.getZ(i)); }
+      if (g.index) for (const k of g.index.array) idx.push(k + off); else for (let i = 0; i < p.count; i++) idx.push(i + off);
+      off += p.count;
+    }
+    const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); out.setIndex(idx); return out;
+  };
+  const trunk = (r0, r1, h, lo, hi) => tint(new THREE.CylinderGeometry(r0, r1, h, 7), lo, hi, 0, h / 2, 0);
+  const blob = (r, x, y, z, lo, hi) => tint(smoothN(jitter(new THREE.IcosahedronGeometry(r, 2), .14)), lo, hi, x, y, z);
+  const pineGeo = merge([trunk(.14, .26, 6, 0x2f2118, 0x5a4030), ...[0, 1, 2, 3, 4, 5].map(i => tint(smoothN(jitter(new THREE.ConeGeometry(2.2 * (1 - i * .15), 2.1, 12, 3, true), .12)), 0x14301f, 0x3f6e3f, 0, 1.9 + i * .95, 0))]);
+  const oakGeo = merge([trunk(.22, .42, 3.2, 0x3a2a1c, 0x5e4630), blob(1.9, 0, 4.4, 0, 0x2a4a1c, 0x6c9236), blob(1.4, 1.5, 3.7, .5, 0x2d4d1d, 0x6a9034), blob(1.4, -1.4, 3.9, -.6, 0x2b491b, 0x68902f), blob(1.2, .3, 5.6, .6, 0x3a5c22, 0x7aa43c), blob(1.1, -.5, 3.6, 1.5, 0x2a461b, 0x5f862c)]);
+  const birchGeo = merge([trunk(.1, .17, 4.4, 0xcfc9ba, 0xf0ece0), blob(1.1, 0, 5.2, 0, 0x52782a, 0x95b84a), blob(.9, .7, 4.4, .3, 0x54792b, 0x8fb246), blob(.9, -.6, 4.8, -.4, 0x58802d, 0x9abc4e)]);
+  const bladeGeo = merge([[.05, .4, 0, .5], [-.06, .4, .03, -.4], [0, .4, -.07, .1]].map(([x, y, z, lean]) => tint(new THREE.ConeGeometry(.07, .8, 3, 1, true).rotateZ(lean * .4), 0x4a6a1f, 0xa3bb55, x, y, z)));
+  const treeMat = std(0xffffff, .92, 0, { vertexColors: true, side: THREE.DoubleSide });
+  const wildBirch = wild.filter((_, i) => i % 6 === 0), wildOaks = wild.filter((_, i) => i % 3 === 0 && i % 6), wildPines = wild.filter((_, i) => i % 3);
+  instanced(pineGeo, treeMat, wildPines, true); instanced(oakGeo, treeMat, wildOaks, true); instanced(birchGeo, treeMat, wildBirch, true);
+  currentSway = 0;
+  instanced(jitter(new THREE.DodecahedronGeometry(1, 1), .28), std(0x7a7469, .95), spread(70, i => { const k = rand(.7, 2.2); return { s: i * 6.3 + rand(0, 4), lat: (i % 2 ? 1 : -1) * rand(7.5, 50), y: k * .25, k, sy: k * .65, r: rand(0, 6) }; }), true);
+  instanced(tint(smoothN(jitter(new THREE.IcosahedronGeometry(.8, 2), .16)), 0x2c4a1d, 0x71a03a), treeMat, spread(140, i => ({ s: i * 3.1 + rand(0, 2), lat: (i % 2 ? 1 : -1) * rand(7.5, 55), y: .35, k: rand(.6, 1.4), r: rand(0, 6) })));
+  currentSway = .18; instanced(bladeGeo, treeMat, spread(520, i => ({ s: i * .85 + rand(0, 1), lat: (i % 2 ? 1 : -1) * rand(6.5, 50), y: 0, k: rand(.7, 1.6), r: rand(0, 6) })));
+  currentSway = 0;
+  instanced(jitter(new THREE.IcosahedronGeometry(1, 2), .1), std(0x7d8c9a, 1), spread(10, i => ({ s: i * (SPAN / 10), lat: (i % 2 ? 1 : -1) * rand(80, 98), y: -2, k: rand(22, 34), sy: rand(26, 44), r: 0 })));
+  instanced(jitter(new THREE.IcosahedronGeometry(1, 2), .08), std(0x56653a, 1), spread(26, i => ({ s: i * (SPAN / 26), lat: (i % 2 ? 1 : -1) * rand(62, 74), y: -1, k: rand(8, 15), sy: rand(7, 15), r: 0 })));
+  currentTag = null;
+  const solids = [...wild, ...pines, ...oaks];
+  function hitTree(s, lat) { // trunk collision, only in the open-world level
+    if (!openWorld) return null;
+    for (const it of solids) { const ds = (((it.s - s + 40) % SPAN) + SPAN) % SPAN - 40; if (Math.abs(ds) < 2.4 && Math.abs(it.lat - lat) < 1.3 * it.k) return it; }
+    return null;
+  }
+
+  // ---------- pickups: gold coins and nitro cans along the road ----------
+  const PK = { start: 70, gap: 24 }, none = new Set();
+  const pickLat = k => Math.round(3.6 * Math.sin(k * .8) * 2) / 2, isCan = k => k % 5 === 4;
+  const coinGeo = new THREE.CylinderGeometry(.55, .55, .12, 24); coinGeo.rotateZ(Math.PI / 2);
+  const coinMat = new THREE.MeshStandardMaterial({ color: 0xffc933, emissive: 0x8a5a00, metalness: .9, roughness: .25 });
+  const canMat = new THREE.MeshStandardMaterial({ color: 0x2a8cff, emissive: 0x0a3d99, emissiveIntensity: 1.2, metalness: .5, roughness: .3 });
+  const pool = (geo, mat, n) => Array.from({ length: n }, () => { const m = new THREE.Mesh(geo, mat); m.visible = false; scene.add(m); return m; });
+  const coins = pool(coinGeo, coinMat, 14), cans = pool(new THREE.CylinderGeometry(.32, .32, 1.1, 14), canMat, 5);
+  function collect(frame, s, lat) {
+    const got = [], taken = frame.taken || (frame.taken = new Set());
+    for (let k = Math.max(0, Math.ceil((s - 4 - PK.start) / PK.gap)); PK.start + k * PK.gap < s + 4; k++) {
+      if (!taken.has(k) && Math.abs(pickLat(k) - lat) < 2.1) { taken.add(k); got.push(isCan(k) ? 'nitro' : 'coin'); }
+    }
+    return got;
+  }
+  function placePickups(frame, s0, hd, now) {
+    const taken = frame.taken || none; let ci = 0, ni = 0;
+    for (let k = Math.max(0, Math.ceil((s0 - 10 - PK.start) / PK.gap)); ; k++) {
+      const ds = PK.start + k * PK.gap - s0; if (ds > 300) break;
+      if (taken.has(k)) continue;
+      const list = isCan(k) ? cans : coins, i = isCan(k) ? ni++ : ci++; if (i >= list.length) continue;
+      frame.at(ds, pickLat(k), tmp); const m = list[i];
+      m.visible = true; m.position.set(tmp.x, 1 + hd(ds), tmp.z); m.rotation.y = now * 2.5 + k;
+    }
+    for (; ci < coins.length; ci++) coins[ci].visible = false;
+    for (; ni < cans.length; ni++) cans[ni].visible = false;
+  }
+
+  // ---------- dust puffs kicked up by cars in the open-world level ----------
+  const dustTex = canvasTexture(64, 64, g => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 30); r.addColorStop(0, 'rgba(255,255,255,.9)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+  const dust = Array.from({ length: 90 }, () => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, color: 0xc2ab84, transparent: true, depthWrite: false })); m.visible = false; scene.add(m); return { m, t: -9, s: 0, lat: 0, vl: 0, size: 1, power: 1 }; });
+  let dustNext = 0; const dustClock = {};
+  function emitDust(key, s, lat, speed) {
+    const now = performance.now() / 1000;
+    if (!openWorld || speed < 8 || now - (dustClock[key] || 0) < .04) return; dustClock[key] = now;
+    for (const off of [-.9, .9]) Object.assign(dust[dustNext++ % dust.length], { t: now, s: s - 2.2, lat: lat + off, vl: Math.sign(off) * (.4 + Math.random() * .8), size: .9 + Math.random() * .5, power: Math.min(1, speed / 40) });
+  }
 
   // ---------- cars ----------
   const materials = {
@@ -202,48 +334,90 @@ export function createWorld(THREE, scene, renderer) {
 
   const matrix = new THREE.Matrix4(), quat = new THREE.Quaternion(), vec = new THREE.Vector3(), scl = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   // s0 = distance travelled by the player.
+  const swayAxis = new THREE.Vector3(1, 0, 0), swayQ = new THREE.Quaternion();
   function update(frame) {
-    const s0 = frame.s;
+    const s0 = frame.s, hd = ds => hillAmp ? hillAmp * (hillAt(s0 + ds) - hillAt(s0)) : 0, now = performance.now() / 1000;
     for (const r of ribbons) {
       for (let i = 0; i <= ROWS; i++) {
         const ds = FROM + (TO - FROM) * i / ROWS;
-        frame.at(ds, r.left, tmp); r.pos.set([tmp.x, r.yl, tmp.z], i * 6);
-        frame.at(ds, r.right, tmp); r.pos.set([tmp.x, r.yr, tmp.z], i * 6 + 3);
+        const h = hd(ds); frame.at(ds, r.left, tmp); r.pos.set([tmp.x, r.yl + h, tmp.z], i * 6);
+        frame.at(ds, r.right, tmp); r.pos.set([tmp.x, r.yr + h, tmp.z], i * 6 + 3);
         const v = ((s0 % r.tile) + ds) / r.tile; r.uv.set([0, v, 1, v], i * 4);
       }
       r.geo.attributes.position.needsUpdate = true; r.geo.attributes.uv.needsUpdate = true;
       if (!r.lit) { r.geo.computeVertexNormals(); r.lit = true; }
     }
-    for (const { mesh, items } of props) {
+    if (openWorld) for (const t of terrain) {
+      for (let i = 0; i <= ROWS; i++) {
+        const ds = FROM + (TO - FROM) * i / ROWS, sw = s0 + ds, h = hd(ds);
+        for (let j = 0; j <= TC; j++) {
+          const lat = t.side * (6.3 + Math.pow(j / TC, 1.8) * 64), a = Math.abs(lat), v = i * (TC + 1) + j;
+          frame.at(ds, lat, tmp);
+          t.pos[v * 3] = tmp.x; t.pos[v * 3 + 1] = h + terr(sw, lat) - .05 * (1 - smooth(6.3, 9, a)); t.pos[v * 3 + 2] = tmp.z;
+          t.uv[v * 2] = (a - 6.3) / 64; t.uv[v * 2 + 1] = ((s0 % 24) + ds) / 24;
+          const dirt = 1 - smooth(6.3, 13, a), n = .5 + .5 * Math.sin(sw * .013 + lat * .07) * Math.sin(sw * .021 - lat * .05);
+          t.col[v * 3] = (1 - dirt) * (.9 + .2 * n) + dirt * .78; t.col[v * 3 + 1] = (1 - dirt) * (.95 + .15 * n) + dirt * .62; t.col[v * 3 + 2] = (1 - dirt) * (.85 + .1 * n) + dirt * .46;
+        }
+      }
+      for (const k of ['position', 'uv', 'color']) t.geo.attributes[k].needsUpdate = true;
+      t.geo.computeVertexNormals();
+    }
+    for (const { mesh, items, sway } of props) {
+      if (!mesh.visible) continue;
       items.forEach((it, i) => {
         const ds = (((it.s - s0 + 40) % SPAN) + SPAN) % SPAN - 40;
         frame.at(ds, it.lat, tmp);
-        quat.setFromAxisAngle(up, it.r - tmp.h); vec.set(tmp.x, it.y * (it.sy ? 1 : it.k), tmp.z); scl.set(it.k, it.sy || it.k, it.k);
+        quat.setFromAxisAngle(up, it.r - tmp.h); if (sway) quat.premultiply(swayQ.setFromAxisAngle(swayAxis, Math.sin(now * 1.6 + it.s * .7) * sway)); vec.set(tmp.x, it.y * (it.sy ? 1 : it.k) + hd(ds) + (openWorld ? terr(s0 + ds, it.lat) : 0), tmp.z); scl.set(it.k, it.sy || it.k, it.k);
         mesh.setMatrixAt(i, matrix.compose(vec, quat, scl));
       });
       mesh.instanceMatrix.needsUpdate = true;
     }
+    placePickups(frame, s0, hd, now);
+    for (const d of dust) {
+      const age = now - d.t, life = 1.3;
+      if (age < 0 || age > life) { d.m.visible = false; continue; }
+      const ds = d.s - s0; frame.at(ds, d.lat + d.vl * age, tmp);
+      d.m.visible = true; d.m.position.set(tmp.x, .35 + age + hd(ds) + terr(d.s, d.lat), tmp.z);
+      const sc = d.size * (1 + age * 3.2); d.m.scale.set(sc, sc, 1); d.m.material.opacity = .5 * d.power * Math.pow(1 - age / life, 1.6);
+    }
     let used = 0;
     for (let s = Math.ceil((s0 - 20) / 11) * 11; s < s0 + 300 && used < signs.length; s += 11) {
       const k = curvature(s + 25);
-      if (Math.abs(k) < 1 / 130) continue;
+      if (Math.abs(k) < 1 / 130 || openWorld) continue;
       const sign = signs[used++]; frame.at(s - s0, -Math.sign(k) * 10.2, tmp);
       sign.visible = true; sign.material = signMats[k > 0 ? 1 : 0]; sign.position.set(tmp.x, 1.8, tmp.z); sign.rotation.y = -tmp.h + Math.sign(k) * .35;
     }
     for (; used < signs.length; used++) signs[used].visible = false;
     for (const { g, s } of gantries) {
-      const ds = s - s0; g.visible = ds > -50 && ds < 360;
+      const ds = s - s0; g.visible = !openWorld && ds > -50 && ds < 360;
       if (g.visible) { frame.at(ds, 0, tmp); g.position.set(tmp.x, 0, tmp.z); g.rotation.y = -tmp.h; }
     }
   }
-  const dirt = canvasTexture(256, 256, (g, w, h) => speckle(g, w, h, [139, 100, 62], 45, 7000, 4));
+  const dirt = canvasTexture(256, 256, (g, w, h) => {
+    speckle(g, w, h, [139, 100, 62], 45, 7000, 4);
+    g.fillStyle = 'rgba(90,62,38,.32)'; for (const x of [.3, .7]) g.fillRect(w * (x - .05), 0, w * .1, h);
+    g.fillStyle = 'rgba(112,128,56,.5)'; for (let i = 0; i < 260; i++) g.fillRect(w * .47 + rand(0, w * .06), rand(0, h), 2, 3 + rand(0, 4));
+    for (let i = 0; i < 120; i++) { g.fillStyle = ['#a99a86', '#7d7468', '#b8a58a'][i % 3]; g.fillRect(rand(0, w), rand(0, h), 2 + rand(0, 2), 2); }
+  });
   dirt.wrapS = dirt.wrapT = THREE.RepeatWrapping; dirt.colorSpace = asphalt.colorSpace; dirt.anisotropy = asphalt.anisotropy;
+  let openWorld = false, hillAmp = 0;
+  const hillAt = s => Math.sin(s * .018) + .6 * Math.sin(s * .047 + 2);
   function applyLevel() {
     const l = level();
+    const wasOpen = openWorld; openWorld = !!l.open; hillAmp = l.hills || 0;
+    for (const t of terrain) t.mesh.visible = openWorld;
+    skyMat.uniforms.uDay.value = openWorld ? 1 : 0;
+    sun.color.setHex(openWorld ? 0xfff1d6 : 0xffc08a); sun.intensity = openWorld ? 3.2 : 2.6; sun.position.set(...(openWorld ? [-20, 34, -26] : [-18, 22, -14]));
+    hemi.color.setHex(openWorld ? 0xbfd8ff : 0xaec4ff); hemi.groundColor.setHex(openWorld ? 0x55633a : 0x2a2320); hemi.intensity = openWorld ? 1.15 : .9;
+    horizon.children[1].material.color.setHex(openWorld ? 0x7e93a8 : 0x3b3452); horizon.children[2].material.color.setHex(openWorld ? 0x5f7c78 : 0x251f36);
+    if (wasOpen !== openWorld) { const env = pmrem.fromScene(envScene, .02).texture; scene.environment?.dispose(); scene.environment = env; }
+    for (const i of [3, 7]) { ribbons[i].mesh.material.map = openWorld ? meadow : grass; ribbons[i].mesh.material.needsUpdate = true; }
+    ribbons.forEach((r, i) => { r.mesh.visible = !(openWorld && [1, 2, 3, 4, 5, 6, 7, 8].includes(i)); });
+    for (const p of props) p.mesh.visible = p.tag === 'wild' ? openWorld : !(openWorld && p.tag === 'normal');
     roadMaterial.map = l.dirt ? dirt : asphalt; roadMaterial.roughness = l.dirt ? 1 : .82; roadMaterial.needsUpdate = true;
     scene.fog.color.setHex(l.fog[0]); scene.fog.near = l.fog[1]; scene.fog.far = l.fog[2];
     renderer.toneMappingExposure = l.exposure;
   }
   applyLevel(); addEventListener('levelchange', applyLevel);
-  return { update, makeCar, glow, horizon, sun };
+  return { update, makeCar, collect, hitTree, emitDust, glow, horizon, sun };
 }

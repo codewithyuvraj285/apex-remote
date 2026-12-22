@@ -2,7 +2,7 @@
 export const LEVELS = {
   highway: { name: 'Level 1: Highway', speed: 1, grip: 1, bump: 0, fog: [0x8a5a5c, 90, 390], exposure: 1.12 },
   night: { name: 'Level 2: Night rush', speed: 1.12, grip: .9, bump: 0, fog: [0x0b1026, 50, 260], exposure: .7 },
-  offroad: { name: 'Level 3: Off-road', speed: .78, grip: .5, bump: .35, fog: [0xa9825a, 60, 280], exposure: 1.05, dirt: true }
+  offroad: { name: 'Level 3: Off-road', speed: .78, grip: .5, bump: .35, fog: [0xc3c4b2, 90, 360], exposure: 1.0, dirt: true, open: true, hills: 2.6, limit: 46 }
 };
 let id = 'highway';
 try { const saved = localStorage.getItem('apex-level'); if (LEVELS[saved]) id = saved; } catch {}

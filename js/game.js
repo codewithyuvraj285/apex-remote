@@ -127,7 +127,8 @@ async function startGame() {
   setMode('countdown');
 }
 function resetRace() {
-  Object.assign(state, { speed: 0, s: 0, lat: 0, latVel: 0, steer: 0, nitro: 100, spawn: 0, time: 0, checkpoint: 1, shot: null, shotCooldown: 0, shake: 0, count: 0 });
+  Object.assign(state, { speed: 0, s: 0, lat: 0, latVel: 0, steer: 0, nitro: 100, spawn: 0, time: 0, checkpoint: 1, shot: null, shotCooldown: 0, shake: 0, count: 0, coins: 0, treeCd: 0 });
+  frame.taken = new Set();
   for (const t of state.traffic) { t.active = false; t.mesh.visible = false; }
   for (let s = 90; s < 300; s += 55) spawnTraffic(s);
   camSnap = true; banner('');
@@ -221,6 +222,7 @@ function remoteMenu() {
 
 // ---------- simulation ----------
 function spawnTraffic(ahead = 300) {
+  if (level().open) return;
   const t = state.traffic.find(c => !c.active);
   const s = state.s + ahead;
   if (!t || state.traffic.some(c => c.active && Math.abs(c.s - s) < 55)) return;
@@ -231,7 +233,7 @@ function drive(dt, b) {
   if (nitro && !state.nitroOn) audio.nitroStart();
   state.nitroOn = nitro;
   state.nitro = clamp(state.nitro + (nitro ? -26 : 7) * dt, 0, 100);
-  const offRoad = Math.abs(state.lat) > 6.3;
+  const offRoad = !level().open && Math.abs(state.lat) > 6.3, limit = level().limit || 8.3;
   let target = b.accelerate ? 72 : 12, rate = b.accelerate ? .55 : .3;
   if (nitro) { target = 92; rate = .9; }
   if (b.brake) { target = 0; rate = 1.5; }
@@ -247,7 +249,7 @@ function drive(dt, b) {
   const wanted = state.steer * (b.handbrake ? 14 : 11) * grip - push;
   state.latVel = damp(state.latVel, wanted, (b.handbrake ? 3 : 7) * level().grip, dt);
   state.lat += state.latVel * dt;
-  if (Math.abs(state.lat) > 8.3) { state.lat = Math.sign(state.lat) * 8.3; state.latVel = 0; state.speed *= 1 - .6 * dt; state.shake = .5; }
+  if (Math.abs(state.lat) > limit) { state.lat = Math.sign(state.lat) * limit; state.latVel = 0; state.speed *= 1 - .6 * dt; state.shake = .5; }
   state.s += v * dt;
   return { nitro, offRoad, skid: clamp((Math.abs(push) - 3) / 4 + (b.handbrake ? 1 : 0), 0, 1) * grip };
 }
@@ -287,6 +289,15 @@ function update(dt) {
     if (state.modeTime >= 3) { banner('GO', .8); audio.countdown(true); setMode('playing'); }
   } else if (state.mode === 'playing') {
     fx = drive(sim, b); state.time += sim;
+    world.emitDust('p', state.s, state.lat, state.speed);
+    for (const kind of world.collect(frame, state.s, state.lat)) {
+      if (kind === 'nitro') { state.nitro = Math.min(100, state.nitro + 40); banner('+40 NITRO', .8); } else { state.coins++; state.nitro = Math.min(100, state.nitro + 5); }
+      audio.checkpoint();
+    }
+    if ((state.treeCd -= sim) <= 0) {
+      const tree = world.hitTree(state.s, state.lat);
+      if (tree) { state.treeCd = .6; state.speed *= .35; state.latVel = (state.lat >= tree.lat ? 1 : -1) * 7; state.shake = .9; banner('CRASH!', .6); }
+    }
     if (state.shot) { // keep the car safe and in lane while the camera is away
       state.lat = clamp(state.lat, -6, 6); state.latVel *= .9;
     }
@@ -368,7 +379,11 @@ function hud(rpm) {
   $('progress-marker').style.left = clamp(state.s / RACE_LENGTH * 100, 0, 100) + '%';
   $('rpm-bar').style.width = clamp((rpm || state.speed / 92) * 100, 0, 100) + '%';
   $('nitro-bar').style.width = state.nitro + '%';
+  coinEl.hidden = $('hud').hidden; coinEl.textContent = '\u25CF ' + (state.coins || 0);
 }
+const coinEl = Object.assign(document.createElement('div'), { hidden: true });
+coinEl.style.cssText = 'position:absolute;top:70px;right:16px;z-index:15;font:800 20px sans-serif;color:#ffc933;text-shadow:0 2px 6px #000';
+document.body.append(coinEl);
 function sendTelemetry() {
   const now = performance.now();
   if (!linked() || now - (state.sentAt || 0) < 150) return;

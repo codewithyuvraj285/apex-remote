@@ -240,10 +240,12 @@ function resize() {
 function resetRace() {
   Object.assign(race, { time: 0, count: 0, firstFinish: null });
   for (const p of players) Object.assign(p, { speed: 0, s: 0, lat: p.i ? 3 : -3, latVel: 0, steer: 0, nitro: 100, nitroOn: false, finish: null, safe: 0, checkpoint: 1, shake: 0, camSnap: true, note: '', noteTime: 0 });
+  for (const p of players) { p.frame.taken = new Set(); p.coins = 0; p.treeCd = 0; }
   for (const t of race.traffic) { t.active = false; t.mesh.visible = false; }
   for (let s = 90; s < 300; s += 70) addTraffic(s);
 }
 function addTraffic(s) {
+  if (level().open) return;
   const t = race.traffic.find(c => !c.active);
   if (t) Object.assign(t, { active: true, s, lat: LANES[Math.floor(Math.random() * 3)] });
 }
@@ -259,7 +261,7 @@ function drive(p, dt, b) {
   if (nitro && !p.nitroOn) audio.nitroStart();
   p.nitroOn = nitro;
   p.nitro = clamp(p.nitro + (nitro ? -26 : 7) * dt, 0, 100);
-  const offRoad = Math.abs(p.lat) > 6.3;
+  const offRoad = !level().open && Math.abs(p.lat) > 6.3, limit = level().limit || 8.3;
   let target = b.accelerate ? 72 : 12, rate = b.accelerate ? .55 : .3;
   if (nitro) { target = 92; rate = .9; }
   if (b.brake) { target = 0; rate = 1.5; }
@@ -273,7 +275,7 @@ function drive(p, dt, b) {
   const wanted = p.steer * (b.handbrake ? 14 : 11) * grip - curvature(p.s) * v * v * .11;
   p.latVel = damp(p.latVel, wanted, (b.handbrake ? 3 : 7) * level().grip, dt);
   p.lat += p.latVel * dt;
-  if (Math.abs(p.lat) > 8.3) { p.lat = Math.sign(p.lat) * 8.3; p.latVel = 0; p.speed *= 1 - .6 * dt; p.shake = .5; }
+  if (Math.abs(p.lat) > limit) { p.lat = Math.sign(p.lat) * limit; p.latVel = 0; p.speed *= 1 - .6 * dt; p.shake = .5; }
   p.s += v * dt;
 }
 // Traffic hits slow a car down instead of ending the race, so both players stay in it.
@@ -326,6 +328,15 @@ function update(dt) {
       p.safe -= dt; p.noteTime -= dt; p.shake = Math.max(0, p.shake - dt * 2);
       if (p.finish !== null) { p.speed = damp(p.speed, 0, .8, dt); p.s += p.speed * dt; p.lat = damp(p.lat, p.i ? 4 : -4, 1, dt); p.latVel = 0; p.steer = 0; continue; }
       drive(p, dt, inputs(p));
+      world.emitDust('p' + p.i, p.s, p.lat, p.speed);
+      for (const kind of world.collect(p.frame, p.s, p.lat)) {
+        if (kind === 'nitro') { p.nitro = Math.min(100, p.nitro + 40); note(p, '+40 NITRO', .8); } else { p.coins++; p.nitro = Math.min(100, p.nitro + 5); note(p, '\u25CF ' + p.coins, .6); }
+        audio.checkpoint();
+      }
+      if ((p.treeCd -= dt) <= 0) {
+        const tree = world.hitTree(p.s, p.lat);
+        if (tree) { p.treeCd = .6; p.speed *= .35; p.latVel = (p.lat >= tree.lat ? 1 : -1) * 7; p.shake = .9; note(p, 'CRASH!', .6); }
+      }
       if (p.checkpoint < 4 && p.s >= RACE_LENGTH * p.checkpoint / 4) { p.checkpoint++; audio.checkpoint(); note(p, 'CHECKPOINT'); }
       if (p.s >= RACE_LENGTH) {
         p.finish = race.time; race.firstFinish ??= race.time; audio.finish();

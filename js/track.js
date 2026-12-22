@@ -5,6 +5,9 @@ const SEGMENTS = [ // [length m, radius m]  (0 = straight, negative = left)
   [180,0],[220,170],[70,0],[140,-80],[100,0],[100,120],[100,-120],[160,0],[190,-140],[90,0],
   [150,95],[120,0],[130,-100],[200,220],[300,0]
 ];
+for (const seg of SEGMENTS) { // more and tighter bends: shorter straights, smaller radii
+  if (seg[1]) { seg[1] = Math.sign(seg[1]) * Math.max(62, Math.abs(seg[1]) * .62); seg[0] *= 1.1; } else seg[0] *= .5;
+}
 const LOOP = SEGMENTS.reduce((n, s) => n + s[0], 0);
 function rawCurvature(s) {
   let u = ((s % LOOP) + LOOP) % LOOP;

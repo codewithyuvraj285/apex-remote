@@ -45,8 +45,8 @@ class Parts {
 export const STYLES = {
   super: {
     wheelZ: [-1.38, 1.38], wheelR: 0.39, track: 0.93, tyreWidth: 1.3, racing: true,
-    body: [[-2.35,.8,.16,.38],[-2.05,.98,.16,.56],[-1.38,1.08,.17,.97],[-.7,.95,.17,.78],[.3,.92,.17,.82],[1.38,1.1,.18,1.04],[2.0,1.04,.24,.98],[2.25,.94,.36,.9]],
-    roof: [[-.9,.78],[-.1,1.2],[.5,1.2],[1.7,.98]], pillars: [.6]
+    body: [[-2.38,.64,.14,.27],[-2.1,.9,.15,.42],[-1.4,1.1,.16,.92],[-.75,.97,.17,.74],[.25,.94,.17,.78],[1.35,1.14,.17,.98],[2.0,1.06,.22,.9],[2.28,.9,.34,.8]],
+    roof: [[-.95,.74],[-.2,1.1],[.55,1.1],[1.75,.9]], pillars: [.6]
   },
   sport: {
     wheelZ: [-1.38, 1.38], wheelR: 0.36, track: 0.86,
@@ -156,13 +156,19 @@ function addRacingKit(parts, st, z0, z1) {
     parts.box('trim', s * .66, 1.1, z1 - .3, .06, .32, .14, .8); // wing strut
     parts.box('trim', s * .99, 1.3, z1 - .22, .05, .24, .46, .85); // end plate
     for (const x of [.18, .38]) {
-      parts.box('chrome', s * x, .5, z1 + .03, .15, .12, .14, 1);
-      parts.box('trim', s * x, .5, z1 + .105, .1, .08, .01, 1);
+      parts.box('chrome', s * x, .5, z1 + .03, .11, .1, .12, 1);
+      parts.box('trim', s * x, .5, z1 + .092, .07, .06, .01, 1);
     }
   }
   parts.box('paint', 0, 1.29, z1 - .22, 1.96, .05, .42, .95);
+  parts.box('taillight', 0, .6, z1 + .02, 1.5, .05, .06, 1); // full-width LED tail bar
+  for (const s of [-1, 1]) {
+    parts.box('trim', s * 1.0, .3, z0 + .32, .22, .03, .24, 1); // front canards
+    parts.box('trim', s * .78, .22, z0 + .3, .04, .12, .3, 1);
+  }
+  parts.box('trim', 0, 1.15, .02, .3, .09, .5, .8); // roof air scoop
   parts.box('trim', 0, .31, z1 - .08, 1.6, .16, .24, 1);
-  for (let i = -2; i <= 2; i++) parts.box('chrome', i * .3, .28, z1 + .02, .025, .13, .12, 1);
+  for (let i = -2; i <= 2; i++) parts.box('trim', i * .3, .28, z1 + .02, .025, .13, .12, 1);
   const strip = (from, to, height) => {
     for (let i = 0; i < 24; i++) {
       const a = lerp(from, to, i / 24), b = lerp(from, to, (i + 1) / 24);
