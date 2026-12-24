@@ -37,6 +37,8 @@
     </svg>
   </div>
 
+  <div class="slide-zone" id="slide-zone" role="slider" aria-label="Slide steering" hidden><div class="slide-track"><i></i><i></i><i></i><i></i><i></i></div><div class="slide-thumb" id="slide-thumb"></div></div>
+
   <button class="round restart" id="restart" type="button" aria-label="Race again" hidden><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M37 16a15 15 0 1 0 2 12"/><path d="M39 7v11H28"/></svg></button>
 
   <button class="round handbrake" data-control="handbrake" type="button" aria-label="Handbrake"><svg viewBox="0 0 48 48"><circle cx="23" cy="25" r="17" fill="#c9ced6"/><circle cx="23" cy="25" r="11" fill="none" stroke="#7b818c" stroke-width="3" stroke-dasharray="2 4"/><circle cx="23" cy="25" r="6" fill="#41444c"/><path d="M24 6c11 0 19 8 19 19l-9 1c0-6-4-10-10-10z" fill="#e0243a"/></svg></button>
@@ -50,8 +52,9 @@
     <button type="button" class="ready" id="ready">Ready</button>
   </section>
 
+  <div class="notice" id="notice" role="alert" hidden></div>
   <div class="offline" id="offline" role="status" aria-label="Not connected"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M20 28l-5 5a7 7 0 0 1-10-10l7-7a7 7 0 0 1 9-1M28 20l5-5a7 7 0 0 1 10 10l-7 7a7 7 0 0 1-9 1M7 7l34 34"/></svg></div>
   <div class="rotate" aria-label="Rotate your phone"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="8" width="20" height="32" rx="4"/><path d="M7 30a19 19 0 0 0 8 12M15 36v6H9M41 18a19 19 0 0 0-8-12M33 12V6h6"/></svg></div>
 </main>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="js/controller.js"></script>
+<script src="js/peerconfig.js"></script><script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" onerror="apexPeerFallback()"></script><script src="js/controller.js"></script>
 </body></html>

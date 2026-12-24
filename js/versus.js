@@ -66,9 +66,12 @@ function sendLobby(p) {
 function accept(conn) {
   const p = players[Number(conn.metadata?.player) - 1];
   const id = conn.metadata?.id || conn.peer;
-  if (!p) { conn.on('open', () => conn.close()); return; }
+  const refuse = reason => conn.on('open', () => { try { conn.send({ type: 'busy', reason }); } catch {} setTimeout(() => conn.close(), 300); });
+  if (!p) { refuse('wrong-link'); return; }
   // A second phone cannot take a seat that is in use. The same phone, or a silent one, can be replaced.
-  if (linked(p) && p.deviceId !== id && performance.now() - p.lastSeen < 3000) { conn.on('open', () => setTimeout(() => conn.close(), 100)); return; }
+  if (linked(p) && p.deviceId !== id && performance.now() - p.lastSeen < 3000) { refuse('seat-taken'); return; }
+  // One phone = one car: a phone that already drives the other car cannot take this seat as well.
+  if (players.some(q => q !== p && linked(q) && q.deviceId === id && performance.now() - q.lastSeen < 3000)) { refuse('one-phone-one-car'); return; }
   const old = p.conn; p.conn = conn; p.deviceId = id; p.lastSeen = performance.now();
   if (old && old !== conn) old.close();
   conn.on('open', () => { if (conn !== p.conn) return; refreshLobby(); showPauseQr(); });
@@ -99,7 +102,7 @@ function onData(p, data) {
 function startHost() {
   const fail = text => { for (const p of players) p.ui.msg.textContent = text; };
   if (!window.Peer) { fail('PeerJS load nahi hua. Internet check karke refresh karo.'); return; }
-  peer = new window.Peer(undefined, { debug: 1 });
+  peer = new window.Peer(undefined, window.APEX_PEER || { debug: 1 });
   peer.on('open', id => {
     const base = location.href.split(/[?#]/)[0].replace(/[^/]*$/, '');
     for (const p of players) {
@@ -272,7 +275,8 @@ function drive(p, dt, b) {
   p.speed = damp(p.speed, target, offRoad && p.speed > target ? 1.6 : rate, dt);
   p.steer = damp(p.steer, b.steer, b.steer ? 7 : 10, dt);
   const v = p.speed, grip = Math.min(1, v / 14);
-  const wanted = p.steer * (b.handbrake ? 14 : 11) * grip - curvature(p.s) * v * v * .11;
+  const power = 1 + clamp((v - 55) / 45, 0, .9); // more steering authority at high speed so nitro can still turn
+  const wanted = p.steer * (b.handbrake ? 14 : 11) * grip * power - curvature(p.s) * v * v * .11 * (nitro ? .6 : 1);
   p.latVel = damp(p.latVel, wanted, (b.handbrake ? 3 : 7) * level().grip, dt);
   p.lat += p.latVel * dt;
   if (Math.abs(p.lat) > limit) { p.lat = Math.sign(p.lat) * limit; p.latVel = 0; p.speed *= 1 - .6 * dt; p.shake = .5; }

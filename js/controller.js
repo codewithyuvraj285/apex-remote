@@ -1,7 +1,7 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),hostId=params.get('peer'),player=params.get('p'); // p is set only in 2 player mode
 let deviceId=Math.random().toString(36).slice(2),lobby=null;
-try{deviceId=sessionStorage.getItem('apex-device')||deviceId;sessionStorage.setItem('apex-device',deviceId);}catch{}
+try{deviceId=localStorage.getItem('apex-device')||deviceId;localStorage.setItem('apex-device',deviceId);}catch{try{deviceId=sessionStorage.getItem('apex-device')||deviceId;sessionStorage.setItem('apex-device',deviceId);}catch{}}
 const pad=$('pad'),zone=$('wheel-zone'),wheel=$('wheel'),restart=$('restart');
 let peer=null,conn=null,retry=null,lastVibrate=0,wheelPointer=null,grabAngle=0,angle=0,spring=0;
 const MAX=120;
@@ -12,15 +12,18 @@ function send(){if(conn?.open)conn.send({type:'input',buttons:{...buttons}});}
 function command(type){if(conn?.open){conn.send({type});vibrate(20);}}
 function online(ok){$('offline').hidden=ok;if(!ok){restart.hidden=true;$('lobby').hidden=true;releaseAll();}}
 // Keeps trying, so a game refresh or a short network drop recovers by itself.
-function reconnect(){clearTimeout(retry);online(false);if(hostId)retry=setTimeout(connect,2000);}
+let blocked=false;
+function notice(text){const n=$('notice');n.textContent=text||'';n.hidden=!text;}
+function reconnect(){clearTimeout(retry);if(blocked)return;online(false);if(hostId)retry=setTimeout(connect,2000);}
 function connect(){
-  if(!hostId||!window.Peer){online(false);return;}
+  if(!hostId){online(false);notice('Game ka QR dobara scan karo');return;}
+  if(!window.Peer){online(false);clearTimeout(retry);retry=setTimeout(connect,1000);return;}
   if(peer)peer.destroy();
-  const me=peer=new Peer(undefined,{debug:1});
+  const me=peer=new Peer(undefined,window.APEX_PEER||{debug:1});
   clearTimeout(retry);retry=setTimeout(()=>{if(me===peer&&!conn?.open)connect();},12000);
   me.on('open',()=>{
     const link=conn=me.connect(hostId,{reliable:true,serialization:'json',metadata:{player,id:deviceId}});
-    link.on('open',()=>{clearTimeout(retry);online(true);vibrate(40);});
+    link.on('open',()=>{clearTimeout(retry);blocked=false;notice('');online(true);vibrate(40);});
     link.on('data',onData);
     link.on('close',()=>{if(me===peer)reconnect();});
     link.on('error',()=>{if(me===peer)reconnect();});
@@ -42,7 +45,9 @@ function pick(car,color){if(conn?.open){conn.send({type:'pick',car,color});vibra
 $('car-prev').onclick=()=>lobby&&pick((lobby.car+4)%5,lobby.color);
 $('car-next').onclick=()=>lobby&&pick((lobby.car+1)%5,lobby.color);
 $('ready').onclick=()=>{if(lobby&&conn?.open){conn.send({type:'ready',ready:!lobby.ready});vibrate(30);}};
+const BUSY={'seat-taken':'Ye car pehle se kisi aur phone se connected hai','one-phone-one-car':'Ek phone se sirf ek car chala sakte ho. Dusre car ke liye dusra phone use karo','wrong-link':'Galat QR. Game screen ka QR dobara scan karo'};
 function onData(data){
+  if(data?.type==='busy'){blocked=true;clearTimeout(retry);notice((BUSY[data.reason]||'Connect nahi ho paya')+' (tap karke dobara try)');return;}
   if(data?.type==='lobby'){showLobby(data);return;}
   if(data?.type!=='raceState')return;
   $('lobby').hidden=true;
@@ -78,11 +83,21 @@ const drop=e=>{if(e.pointerId!==wheelPointer)return;wheelPointer=null;cancelAnim
 function releaseAll(){
   Object.keys(buttons).forEach(k=>buttons[k]=k==='steer'?0:false);Object.keys(held).forEach(k=>delete held[k]);
   document.querySelectorAll('.pressed').forEach(el=>el.classList.remove('pressed'));
-  cancelAnimationFrame(spring);wheelPointer=null;angle=0;wheel.style.transform='rotate(0deg)';send();
+  cancelAnimationFrame(spring);wheelPointer=null;slidePointer=null;angle=0;wheel.style.transform='rotate(0deg)';if(typeof thumb!=='undefined')thumb.style.left='50%';send();
 }
-function setMode(wheelMode){releaseAll();pad.classList.toggle('wheel-mode',wheelMode);zone.hidden=!wheelMode;$('arrows').hidden=wheelMode;try{localStorage.setItem('apex-wheel',wheelMode?'1':'0');}catch{}}
+// Slide steering: the finger position on the strip IS the steering, so full lock is one swipe away.
+const slide=$('slide-zone'),thumb=$('slide-thumb');let slidePointer=null;
+function slideTo(x){x=Math.max(-1,Math.min(1,x));const dz=Math.abs(x)<.06?0:x;buttons.steer=dz;buttons.left=dz<-.35;buttons.right=dz>.35;thumb.style.left=(50+x*42)+'%';}
+function slideFromEvent(e){const r=slide.getBoundingClientRect(),vertical=matchMedia('(orientation:portrait)').matches;const f=vertical?(e.clientY-r.top)/r.height:(e.clientX-r.left)/r.width;slideTo((f-.5)/.42);}
+slide.addEventListener('pointerdown',e=>{e.preventDefault();slidePointer=e.pointerId;slide.setPointerCapture?.(e.pointerId);slideFromEvent(e);vibrate();send();});
+slide.addEventListener('pointermove',e=>{if(e.pointerId!==slidePointer)return;slideFromEvent(e);send();});
+const slideDrop=e=>{if(e.pointerId!==slidePointer)return;slidePointer=null;slideTo(0);send();};
+['pointerup','pointercancel','lostpointercapture'].forEach(t=>slide.addEventListener(t,slideDrop));
+const MODES=['arrows','wheel','slide'];let mode='arrows';
+function setMode(m){releaseAll();mode=m;slideTo(0);pad.classList.toggle('wheel-mode',m!=='arrows');pad.classList.toggle('slide-mode',m==='slide');zone.hidden=m!=='wheel';slide.hidden=m!=='slide';$('arrows').hidden=m!=='arrows';try{localStorage.setItem('apex-mode',m);}catch{}}
 const tap=(el,fn)=>el.addEventListener('pointerdown',e=>{e.preventDefault();el.classList.add('pressed');setTimeout(()=>el.classList.remove('pressed'),150);vibrate();fn();});
-tap($('swap'),()=>setMode(zone.hidden));
+tap($('swap'),()=>setMode(MODES[(MODES.indexOf(mode)+1)%MODES.length]));
+$('notice').addEventListener('pointerdown',()=>{blocked=false;notice('');connect();});
 tap($('pause'),()=>command('pause'));
 tap($('camera'),()=>command('camera'));
 restart.addEventListener('click',()=>command('restart'));
@@ -90,6 +105,6 @@ document.addEventListener('pointerdown',()=>{try{const p=document.documentElemen
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll();else if(!conn?.open)connect();});
 window.addEventListener('pagehide',()=>{releaseAll();peer?.destroy();});
-try{if(localStorage.getItem('apex-wheel')==='1')setMode(true);}catch{}
+try{const saved=localStorage.getItem('apex-mode')||(localStorage.getItem('apex-wheel')==='1'?'wheel':'arrows');if(MODES.includes(saved)&&saved!=='arrows')setMode(saved);}catch{}
 connect();
 })();

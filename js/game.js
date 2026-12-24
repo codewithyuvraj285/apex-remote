@@ -246,7 +246,8 @@ function drive(dt, b) {
   state.steer = damp(state.steer, b.steer, b.steer ? 7 : 10, dt);
   const v = state.speed, grip = Math.min(1, v / 14);
   const push = curvature(state.s) * v * v * .11;
-  const wanted = state.steer * (b.handbrake ? 14 : 11) * grip - push;
+  const power = 1 + clamp((v - 55) / 45, 0, .9); // more steering authority at high speed so nitro can still turn
+  const wanted = state.steer * (b.handbrake ? 14 : 11) * grip * power - push * (nitro ? .6 : 1);
   state.latVel = damp(state.latVel, wanted, (b.handbrake ? 3 : 7) * level().grip, dt);
   state.lat += state.latVel * dt;
   if (Math.abs(state.lat) > limit) { state.lat = Math.sign(state.lat) * limit; state.latVel = 0; state.speed *= 1 - .6 * dt; state.shake = .5; }
