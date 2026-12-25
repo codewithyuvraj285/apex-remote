@@ -18,7 +18,7 @@ Open `http://localhost:8080` on the laptop. For phone pairing on the same Wi-Fi,
 
 1. Open the game on a laptop, choose **Connect phone** and scan the QR code.
 2. Start the race from the laptop or the phone (accelerator = OK, left/right = move highlight, brake = back).
-3. Phone: arrows, steering wheel or slide steering (the steering icon cycles through the three; slide = finger position is the steering). Portrait phones/iPhones with rotation lock work too: the pad turns sideways by itself. One phone controls one car only, nitro, handbrake, brake, accelerator, camera, pause. A restart button appears when paused or when the race ends.
+3. Phone: arrows, steering wheel or slide steering (the steering icon cycles through the three; slide = finger position is the steering). Portrait phones/iPhones with rotation lock work too: the pad turns sideways by itself. One phone controls one car only. The phone vibrates (Android) and plays engine, nitro, skid and crash sounds from its own speaker; the speaker icon turns both off, nitro, handbrake, brake, accelerator, camera, pause. A restart button appears when paused or when the race ends.
 4. Race 3.6 km with three checkpoints.
 
 Keyboard: `A/D` or arrows to steer, `W/↑` accelerate, `S/↓` brake, `Shift` nitro, `Space` handbrake, `C` camera, `P`/`Esc` pause.

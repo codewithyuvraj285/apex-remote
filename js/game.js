@@ -387,9 +387,9 @@ coinEl.style.cssText = 'position:absolute;top:70px;right:16px;z-index:15;font:80
 document.body.append(coinEl);
 function sendTelemetry() {
   const now = performance.now();
-  if (!linked() || now - (state.sentAt || 0) < 150) return;
+  if (!linked() || now - (state.sentAt || 0) < 100) return;
   state.sentAt = now;
-  link.send({ type: 'raceState', mode: state.mode, progress: clamp(state.s / RACE_LENGTH, 0, 1), nitro: state.nitro });
+  link.send({ type: 'raceState', mode: state.mode, progress: clamp(state.s / RACE_LENGTH, 0, 1), nitro: state.nitro, speed: state.speed, nitroOn: !!state.nitroOn });
 }
 function animate() {
   requestAnimationFrame(animate);

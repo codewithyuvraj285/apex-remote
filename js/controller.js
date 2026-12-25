@@ -7,7 +7,47 @@ let peer=null,conn=null,retry=null,lastVibrate=0,wheelPointer=null,grabAngle=0,a
 const MAX=120;
 const buttons={left:false,right:false,accelerate:false,brake:false,nitro:false,handbrake:false,steer:0};
 const held={};
-function vibrate(ms=10){if(navigator.vibrate&&Date.now()-lastVibrate>60){navigator.vibrate(ms);lastVibrate=Date.now();}}
+// ---- Feel: vibration (Android) + phone speaker sound (all phones, incl. iPhone which has no vibration API) ----
+const fx={on:true,ctx:null};
+try{fx.on=localStorage.getItem('apex-fx')!=='0';}catch{}
+const race={mode:'',speed:0,nitroOn:false,nitro:100};
+function vibrate(ms=10){if(fx.on&&navigator.vibrate&&Date.now()-lastVibrate>30){try{navigator.vibrate(ms);}catch{}lastVibrate=Date.now();}}
+function audioInit(){
+  if(fx.ctx){if(fx.ctx.state==='suspended')fx.ctx.resume();return;}
+  const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+  const c=fx.ctx=new C(),out=c.createGain();out.gain.value=.55;out.connect(c.destination);
+  const buf=c.createBuffer(1,c.sampleRate,c.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const noise=(type,freq,q)=>{const s=c.createBufferSource();s.buffer=buf;s.loop=true;const f=c.createBiquadFilter();f.type=type;f.frequency.value=freq;f.Q.value=q;const g=c.createGain();g.gain.value=0;s.connect(f);f.connect(g);g.connect(out);s.start();return g;};
+  fx.o1=c.createOscillator();fx.o1.type='sawtooth';fx.o2=c.createOscillator();fx.o2.type='square';
+  fx.lp=c.createBiquadFilter();fx.lp.type='lowpass';fx.lp.frequency.value=400;fx.eng=c.createGain();fx.eng.gain.value=0;
+  fx.o1.connect(fx.lp);fx.o2.connect(fx.lp);fx.lp.connect(fx.eng);fx.eng.connect(out);fx.o1.start();fx.o2.start();
+  fx.nitroG=noise('bandpass',1400,.8);fx.skidG=noise('bandpass',2800,7);fx.offG=noise('lowpass',350,.7);fx.out=out;
+}
+function blip(freq,len=.03,vol=.18,type='square'){
+  if(!fx.on||!fx.ctx)return;const c=fx.ctx,o=c.createOscillator(),g=c.createGain(),t=c.currentTime;
+  o.type=type;o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(Math.max(40,freq*.6),t+len);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g);g.connect(fx.out);o.start(t);o.stop(t+len+.02);
+}
+function crash(){vibrate([70,30,90]);blip(120,.35,.5,'sawtooth');blip(60,.45,.5,'sine');}
+function setFx(on){fx.on=on;try{localStorage.setItem('apex-fx',on?'1':'0');}catch{}$('sound').classList.toggle('off',!on);if(!on&&fx.ctx){fx.eng.gain.value=0;fx.nitroG.gain.value=0;fx.skidG.gain.value=0;fx.offG.gain.value=0;}else audioInit();}
+// Runs ~12x a second: engine hum follows the car's real speed, rumble follows speed and nitro.
+let rumbleAt=0;
+setInterval(()=>{
+  if(!fx.on||!conn?.open||document.hidden)return;
+  const playing=race.mode==='playing',sp=race.speed,t=fx.ctx?.currentTime||0,set=(g,v)=>g&&g.gain.setTargetAtTime(v,t,.06);
+  if(fx.ctx){
+    const run=playing||race.mode==='countdown';
+    fx.o1.frequency.setTargetAtTime(48+sp*2.7,t,.08);fx.o2.frequency.setTargetAtTime(24+sp*1.35,t,.08);fx.lp.frequency.setTargetAtTime(260+sp*11+(buttons.accelerate?220:0),t,.08);
+    set(fx.eng,run?(buttons.accelerate?.2:.08):0);
+    set(fx.nitroG,playing&&race.nitroOn?.3:0);
+    set(fx.skidG,playing&&((buttons.brake&&sp>15)||(buttons.handbrake&&sp>10)||(Math.abs(buttons.steer)>.75&&sp>55))?.1:0);
+  }
+  if(!playing||!navigator.vibrate)return;
+  const now=Date.now();
+  if(race.nitroOn){if(now-rumbleAt>90){navigator.vibrate(38);rumbleAt=now;lastVibrate=now;}}                       // nitro: hard continuous kick
+  else if(buttons.accelerate&&sp>4){if(now-rumbleAt>Math.max(70,190-sp*1.4)){navigator.vibrate(Math.min(16,4+sp/6));rumbleAt=now;lastVibrate=now;}} // engine rumble grows with speed
+  else if(buttons.brake&&sp>15){if(now-rumbleAt>110){navigator.vibrate(12);rumbleAt=now;lastVibrate=now;}}
+},80);
 function send(){if(conn?.open)conn.send({type:'input',buttons:{...buttons}});}
 function command(type){if(conn?.open){conn.send({type});vibrate(20);}}
 function online(ok){$('offline').hidden=ok;if(!ok){restart.hidden=true;$('lobby').hidden=true;releaseAll();}}
@@ -51,6 +91,9 @@ function onData(data){
   if(data?.type==='lobby'){showLobby(data);return;}
   if(data?.type!=='raceState')return;
   $('lobby').hidden=true;
+  const prev=race.speed,sp=Number(data.speed)||0;
+  if(data.mode==='playing'&&prev-sp>9&&!buttons.brake&&!buttons.handbrake)crash();
+  Object.assign(race,{mode:data.mode,speed:sp,nitroOn:!!data.nitroOn,nitro:data.nitro});
   const over=data.mode==='gameover'||data.mode==='finished';
   if(over&&restart.hidden)vibrate(120);
   restart.hidden=!(over||data.mode==='paused');
@@ -60,7 +103,7 @@ function onData(data){
 setInterval(send,40);
 document.querySelectorAll('[data-control]').forEach(el=>{
   const name=el.dataset.control;
-  const set=on=>{buttons[name]=on;el.classList.toggle('pressed',on);if(on)vibrate();send();};
+  const set=on=>{buttons[name]=on;el.classList.toggle('pressed',on);if(on){audioInit();vibrate(name==='nitro'?[25,20,45]:name==='handbrake'?[40,20,20]:name==='left'||name==='right'?14:10);blip({nitro:300,handbrake:180,brake:220,accelerate:420}[name]||520,name==='nitro'?.12:.03);}send();};
   el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture?.(e.pointerId);held[name]=e.pointerId;set(true);});
   const release=e=>{if(held[name]!==e.pointerId)return;delete held[name];set(false);};
   ['pointerup','pointercancel','lostpointercapture'].forEach(t=>el.addEventListener(t,release));
@@ -73,7 +116,7 @@ function setWheel(a){
   const steer=Math.abs(angle)<4?0:angle/(MAX*.8);
   buttons.steer=Math.max(-1,Math.min(1,steer));buttons.left=buttons.steer<-.35;buttons.right=buttons.steer>.35;
   zone.setAttribute('aria-valuenow',String(Math.round(buttons.steer*100)));
-  if(notch&&wheelPointer!==null)vibrate(6);
+  if(notch&&wheelPointer!==null){vibrate(7);blip(650+angle*2,.02,.1);}
 }
 function springBack(){angle*=.78;if(Math.abs(angle)<1)angle=0;setWheel(angle);if(angle)spring=requestAnimationFrame(springBack);else send();}
 zone.addEventListener('pointerdown',e=>{e.preventDefault();cancelAnimationFrame(spring);wheelPointer=e.pointerId;grabAngle=pointerAngle(e);zone.setPointerCapture?.(e.pointerId);vibrate();});
@@ -87,7 +130,8 @@ function releaseAll(){
 }
 // Slide steering: the finger position on the strip IS the steering, so full lock is one swipe away.
 const slide=$('slide-zone'),thumb=$('slide-thumb');let slidePointer=null;
-function slideTo(x){x=Math.max(-1,Math.min(1,x));const dz=Math.abs(x)<.06?0:x;buttons.steer=dz;buttons.left=dz<-.35;buttons.right=dz>.35;thumb.style.left=(50+x*42)+'%';}
+let lastTick=0;
+function slideTo(x){x=Math.max(-1,Math.min(1,x));const step=Math.round(x*5);if(step!==lastTick){lastTick=step;if(slidePointer!==null){vibrate(7);blip(700+step*40,.02,.1);}}const dz=Math.abs(x)<.06?0:x;buttons.steer=dz;buttons.left=dz<-.35;buttons.right=dz>.35;thumb.style.left=(50+x*42)+'%';}
 function slideFromEvent(e){const r=slide.getBoundingClientRect(),vertical=matchMedia('(orientation:portrait)').matches;const f=vertical?(e.clientY-r.top)/r.height:(e.clientX-r.left)/r.width;slideTo((f-.5)/.42);}
 slide.addEventListener('pointerdown',e=>{e.preventDefault();slidePointer=e.pointerId;slide.setPointerCapture?.(e.pointerId);slideFromEvent(e);vibrate();send();});
 slide.addEventListener('pointermove',e=>{if(e.pointerId!==slidePointer)return;slideFromEvent(e);send();});
@@ -96,6 +140,9 @@ const slideDrop=e=>{if(e.pointerId!==slidePointer)return;slidePointer=null;slide
 const MODES=['arrows','wheel','slide'];let mode='arrows';
 function setMode(m){releaseAll();mode=m;slideTo(0);pad.classList.toggle('wheel-mode',m!=='arrows');pad.classList.toggle('slide-mode',m==='slide');zone.hidden=m!=='wheel';slide.hidden=m!=='slide';$('arrows').hidden=m!=='arrows';try{localStorage.setItem('apex-mode',m);}catch{}}
 const tap=(el,fn)=>el.addEventListener('pointerdown',e=>{e.preventDefault();el.classList.add('pressed');setTimeout(()=>el.classList.remove('pressed'),150);vibrate();fn();});
+document.addEventListener('pointerdown',audioInit,{passive:true});
+setFx(fx.on);
+tap($('sound'),()=>setFx(!fx.on));
 tap($('swap'),()=>setMode(MODES[(MODES.indexOf(mode)+1)%MODES.length]));
 $('notice').addEventListener('pointerdown',()=>{blocked=false;notice('');connect();});
 tap($('pause'),()=>command('pause'));

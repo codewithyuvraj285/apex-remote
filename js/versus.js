@@ -427,10 +427,10 @@ function hud() {
 let sentAt = 0;
 function telemetry() {
   const now = performance.now();
-  if (now - sentAt < 150) return;
+  if (now - sentAt < 100) return;
   sentAt = now;
   if (race.mode === 'lobby') { players.forEach(sendLobby); return; }
-  for (const p of players) send(p, { type: 'raceState', mode: race.mode, progress: clamp(p.s / RACE_LENGTH, 0, 1), nitro: p.nitro });
+  for (const p of players) send(p, { type: 'raceState', mode: race.mode, progress: clamp(p.s / RACE_LENGTH, 0, 1), nitro: p.nitro, speed: p.speed, nitroOn: !!p.nitroOn });
 }
 function animate() {
   requestAnimationFrame(animate);
