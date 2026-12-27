@@ -56,7 +56,7 @@ let blocked=false;
 function notice(text){const n=$('notice');n.textContent=text||'';n.hidden=!text;}
 function reconnect(){clearTimeout(retry);if(blocked)return;online(false);if(hostId)retry=setTimeout(connect,2000);}
 function connect(){
-  if(!hostId){online(false);notice('Game ka QR dobara scan karo');return;}
+  if(!hostId){online(false);notice('Scan the game QR code again');return;}
   if(!window.Peer){online(false);clearTimeout(retry);retry=setTimeout(connect,1000);return;}
   if(peer)peer.destroy();
   const me=peer=new Peer(undefined,window.APEX_PEER||{debug:1});
@@ -85,9 +85,9 @@ function pick(car,color){if(conn?.open){conn.send({type:'pick',car,color});vibra
 $('car-prev').onclick=()=>lobby&&pick((lobby.car+4)%5,lobby.color);
 $('car-next').onclick=()=>lobby&&pick((lobby.car+1)%5,lobby.color);
 $('ready').onclick=()=>{if(lobby&&conn?.open){conn.send({type:'ready',ready:!lobby.ready});vibrate(30);}};
-const BUSY={'seat-taken':'Ye car pehle se kisi aur phone se connected hai','one-phone-one-car':'Ek phone se sirf ek car chala sakte ho. Dusre car ke liye dusra phone use karo','wrong-link':'Galat QR. Game screen ka QR dobara scan karo'};
+const BUSY={'seat-taken':'Another phone is already driving this car','one-phone-one-car':'One phone can drive only one car. Use another phone for the other car','wrong-link':'Wrong QR code. Scan the code on the game screen again'};
 function onData(data){
-  if(data?.type==='busy'){blocked=true;clearTimeout(retry);notice((BUSY[data.reason]||'Connect nahi ho paya')+' (tap karke dobara try)');return;}
+  if(data?.type==='busy'){blocked=true;clearTimeout(retry);notice((BUSY[data.reason]||'Could not connect')+' (tap to retry)');return;}
   if(data?.type==='lobby'){showLobby(data);return;}
   if(data?.type!=='raceState')return;
   $('lobby').hidden=true;
@@ -132,7 +132,9 @@ function releaseAll(){
 const slide=$('slide-zone'),thumb=$('slide-thumb');let slidePointer=null;
 let lastTick=0;
 function slideTo(x){x=Math.max(-1,Math.min(1,x));const step=Math.round(x*5);if(step!==lastTick){lastTick=step;if(slidePointer!==null){vibrate(7);blip(700+step*40,.02,.1);}}const dz=Math.abs(x)<.06?0:x;buttons.steer=dz;buttons.left=dz<-.35;buttons.right=dz>.35;thumb.style.left=(50+x*42)+'%';}
-function slideFromEvent(e){const r=slide.getBoundingClientRect(),vertical=matchMedia('(orientation:portrait)').matches;const f=vertical?(e.clientY-r.top)/r.height:(e.clientX-r.left)/r.width;slideTo((f-.5)/.42);}
+function slideFromEvent(e){const r=slide.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+  const f=[x,y,1-x,1-y][rotation/90]; // the pad may be turned, so measure along its own left-to-right axis
+  slideTo((f-.5)/.42);}
 slide.addEventListener('pointerdown',e=>{e.preventDefault();slidePointer=e.pointerId;slide.setPointerCapture?.(e.pointerId);slideFromEvent(e);vibrate();send();});
 slide.addEventListener('pointermove',e=>{if(e.pointerId!==slidePointer)return;slideFromEvent(e);send();});
 const slideDrop=e=>{if(e.pointerId!==slidePointer)return;slidePointer=null;slideTo(0);send();};
@@ -148,7 +150,50 @@ $('notice').addEventListener('pointerdown',()=>{blocked=false;notice('');connect
 tap($('pause'),()=>command('pause'));
 tap($('camera'),()=>command('camera'));
 restart.addEventListener('click',()=>command('restart'));
-document.addEventListener('pointerdown',()=>{try{const p=document.documentElement.requestFullscreen?.();Promise.resolve(p).then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{});}catch{}},{once:true});
+// ---- Layout: fits any phone, and the lock button keeps the pad still while the phone turns. ----
+let rotation=0,lockAt=null; // lockAt = pad direction fixed to the phone's body, in degrees
+try{const v=localStorage.getItem('apex-lock');if(v!==null&&v!=='')lockAt=Number(v);}catch{}
+function screenAngle(){
+  const a=screen.orientation&&typeof screen.orientation.angle==='number'?screen.orientation.angle:Number(window.orientation)||0;
+  return((Math.round(a/90)*90)%360+360)%360;
+}
+const probe=document.body.appendChild(Object.assign(document.createElement('div'),{className:'safe-probe'}));
+function layout(){
+  const W=document.documentElement.clientWidth||innerWidth,H=innerHeight;
+  const cs=getComputedStyle(probe),top=parseFloat(cs.paddingTop)||0,right=parseFloat(cs.paddingRight)||0,bottom=parseFloat(cs.paddingBottom)||0,left=parseFloat(cs.paddingLeft)||0;
+  const aw=W-left-right,ah=H-top-bottom;
+  const next=lockAt===null?(ah>aw?90:0):((lockAt-screenAngle())%360+360)%360;
+  if(next!==rotation){rotation=next;releaseAll();}
+  const side=rotation%180!==0,w=side?ah:aw,h=side?aw:ah,st=pad.style;
+  st.width=w+'px';st.height=h+'px';st.left=left+(aw-w)/2+'px';st.top=top+(ah-h)/2+'px';
+  st.transform=rotation?`rotate(${rotation}deg)`:'none';
+  pad.style.setProperty('--u',Math.min(h*.01,w*.0055)+'px');
+  pad.classList.toggle('compact',w/h<1.6);
+}
+function showLock(){const on=lockAt!==null;$('lock').classList.toggle('on',on);$('lock').setAttribute('aria-pressed',String(on));}
+function setLock(on){
+  lockAt=on?(screenAngle()+rotation)%360:null;
+  try{localStorage.setItem('apex-lock',on?String(lockAt):'');}catch{}
+  // Where the browser allows it (Android full screen), also stop the screen itself from turning.
+  try{if(on)screen.orientation?.lock?.(screen.orientation.type)?.catch(()=>{});else screen.orientation?.unlock?.();}catch{}
+  showLock();layout();
+}
+let layoutTimer=0;
+const relayout=()=>{layout();clearTimeout(layoutTimer);layoutTimer=setTimeout(layout,300);}; // iOS reports the new size a little late
+['resize','orientationchange'].forEach(t=>window.addEventListener(t,relayout));
+window.visualViewport?.addEventListener('resize',relayout);
+screen.orientation?.addEventListener?.('change',relayout);
+document.addEventListener('fullscreenchange',relayout);
+tap($('lock'),()=>setLock(lockAt===null));
+showLock();layout();
+// First touch: go full screen (not on iPhone, which has no page full screen).
+document.addEventListener('pointerup',()=>{try{const p=document.documentElement.requestFullscreen?.();Promise.resolve(p).then(()=>{if(lockAt===null)return screen.orientation?.lock?.('landscape');}).catch(()=>{});}catch{}},{once:true});
+// Keep the screen awake while driving.
+let awake=null;
+async function keepAwake(){try{if(!awake&&navigator.wakeLock&&!document.hidden){awake=await navigator.wakeLock.request('screen');awake.addEventListener('release',()=>{awake=null;});}}catch{}}
+document.addEventListener('pointerdown',keepAwake);
+// iOS: stop pinch zoom and rubber-band scrolling.
+['gesturestart','touchmove','dblclick'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll();else if(!conn?.open)connect();});
 window.addEventListener('pagehide',()=>{releaseAll();peer?.destroy();});

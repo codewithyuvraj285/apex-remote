@@ -1,5 +1,7 @@
 // Race track as curvature over distance. +curvature = right-hand bend.
-export const RACE_LENGTH = 3600;
+export const RACE_LENGTH = 6000;
+export const ROAD_HALF = 9; // half the asphalt width in metres
+export const LANES = [-6.75, -2.25, 2.25, 6.75];
 const SEGMENTS = [ // [length m, radius m]  (0 = straight, negative = left)
   [140,0],[170,150],[80,0],[150,-105],[60,-260],[110,0],[130,85],[90,0],[120,-90],[120,90],
   [180,0],[220,170],[70,0],[140,-80],[100,0],[100,120],[100,-120],[160,0],[190,-140],[90,0],

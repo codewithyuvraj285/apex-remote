@@ -1,5 +1,5 @@
 import { GameLink } from './network.js';
-import { RoadFrame, RACE_LENGTH, curvature } from './track.js';
+import { RoadFrame, RACE_LENGTH, ROAD_HALF, LANES, curvature } from './track.js';
 import { level } from './levels.js';
 import { RaceAudio } from './audio.js';
 
@@ -10,7 +10,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
 const audio = new RaceAudio();
 const frame = new RoadFrame();
-const LANES = [-4.2, 0, 4.2], TRAFFIC_SPEED = 30, CAMERA_MODES = ['cinematic', 'close', 'hood'];
+const TRAFFIC_SPEED = 30, CAMERA_MODES = ['cinematic', 'close', 'hood'];
 const state = {
   mode: 'menu', modeTime: 0, speed: 0, s: 0, lat: 0, latVel: 0, steer: 0, nitro: 100, buttons: {}, remote: {},
   traffic: [], spawn: 0, time: 0, checkpoint: 1, cameraMode: 0, shot: null, shotCooldown: 0, shake: 0,
@@ -42,7 +42,7 @@ async function init() {
   clock = new THREE.Clock();
   world = worldModule.createWorld(THREE, scene, renderer);
   const styles = ['sport', 'sedan', 'suv'], paints = worldModule.PAINTS;
-  state.traffic = Array.from({ length: 9 }, (_, i) => {
+  state.traffic = Array.from({ length: 12 }, (_, i) => {
     const mesh = world.makeCar(styles[i % 3], paints[i % paints.length]); mesh.visible = false; scene.add(mesh);
     return { mesh, active: false, s: 0, lat: 0, passed: false };
   });
@@ -226,14 +226,14 @@ function spawnTraffic(ahead = 300) {
   const t = state.traffic.find(c => !c.active);
   const s = state.s + ahead;
   if (!t || state.traffic.some(c => c.active && Math.abs(c.s - s) < 55)) return;
-  Object.assign(t, { active: true, s, lat: LANES[Math.floor(Math.random() * 3)], passed: false });
+  Object.assign(t, { active: true, s, lat: LANES[Math.floor(Math.random() * LANES.length)], passed: false });
 }
 function drive(dt, b) {
   const nitro = b.nitro && state.nitro > 1 && state.speed > 8;
   if (nitro && !state.nitroOn) audio.nitroStart();
   state.nitroOn = nitro;
   state.nitro = clamp(state.nitro + (nitro ? -26 : 7) * dt, 0, 100);
-  const offRoad = !level().open && Math.abs(state.lat) > 6.3, limit = level().limit || 8.3;
+  const offRoad = !level().open && Math.abs(state.lat) > ROAD_HALF, limit = level().limit || ROAD_HALF + 1.8;
   let target = b.accelerate ? 72 : 12, rate = b.accelerate ? .55 : .3;
   if (nitro) { target = 92; rate = .9; }
   if (b.brake) { target = 0; rate = 1.5; }
@@ -300,7 +300,7 @@ function update(dt) {
       if (tree) { state.treeCd = .6; state.speed *= .35; state.latVel = (state.lat >= tree.lat ? 1 : -1) * 7; state.shake = .9; banner('CRASH!', .6); }
     }
     if (state.shot) { // keep the car safe and in lane while the camera is away
-      state.lat = clamp(state.lat, -6, 6); state.latVel *= .9;
+      state.lat = clamp(state.lat, 1 - ROAD_HALF, ROAD_HALF - 1); state.latVel *= .9;
     }
     moveTraffic(sim, true);
     if ((state.spawn -= sim) <= 0) { spawnTraffic(); state.spawn = Math.max(.8, 1.7 - state.s / 3000); }
@@ -363,11 +363,12 @@ function cameraStep(dt) {
     eye = [2.6 - p * 5, state.lat + state.shot.side * (9.5 + p * 1.5), 3 + p * .7];
     aim = [.4, state.lat - state.shot.side * 1.6, .95]; fov = 52; rate = 7;
   }
+  eye[1] = level().open ? eye[1] : clamp(eye[1], -16, 16);
   frame.at(eye[0], eye[1], from); frame.at(aim[0], aim[1], look);
   const k = camSnap ? 1 : 1 - Math.exp(-rate * dt); camSnap = false;
   camPos.x += (from.x - camPos.x) * k; camPos.y += (eye[2] - camPos.y) * k; camPos.z += (from.z - camPos.z) * k;
   camAim.x += (look.x - camAim.x) * k; camAim.y += (aim[2] - camAim.y) * k; camAim.z += (look.z - camAim.z) * k;
-  const jolt = state.shake * .16 + (state.mode === 'playing' ? Math.max(0, v - 45) * .0007 + (Math.abs(state.lat) > 6.3 ? .05 : 0) : 0);
+  const jolt = state.shake * .16 + (state.mode === 'playing' ? Math.max(0, v - 45) * .0007 + (Math.abs(state.lat) > ROAD_HALF ? .05 : 0) : 0);
   camera.position.set(camPos.x + (Math.random() - .5) * jolt, camPos.y + (Math.random() - .5) * jolt, camPos.z);
   camera.lookAt(camAim.x, camAim.y, camAim.z);
   if (!state.shot && state.mode === 'playing') camera.rotateZ(clamp(curvature(state.s + 15) * v * v * .0011, -.07, .07) * (mode === 'hood' ? 1.4 : 1));

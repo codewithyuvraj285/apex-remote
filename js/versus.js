@@ -1,5 +1,5 @@
-// Two-player split-screen race. Single player lives in game.js and does not use this file.
-import { RoadFrame, RACE_LENGTH, curvature } from './track.js';
+// Two or three player split-screen race (versus.html?players=3). Single player lives in game.js and does not use this file.
+import { RoadFrame, RACE_LENGTH, ROAD_HALF, LANES, curvature } from './track.js';
 import { level } from './levels.js';
 import { RaceAudio } from './audio.js';
 
@@ -9,21 +9,27 @@ const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
 const clock_ = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 const audio = new RaceAudio();
 const CARS = [{ id: 'super', name: 'Supercar' }, { id: 'gmc', name: 'GMC Sierra' }, { id: 'sport', name: 'Sport' }, { id: 'sedan', name: 'Sedan' }, { id: 'suv', name: 'SUV' }];
-const COLORS = ['#1e78ff', '#e0243a'];
-const LANES = [-4.2, 0, 4.2], TRAFFIC_SPEED = 30, CAMERA_MODES = ['cinematic', 'close', 'hood'];
-const FINISH_WAIT = 30; // seconds the second player gets after the winner finishes
+const COUNT = new URLSearchParams(location.search).get('players') === '3' ? 3 : 2;
+const COLORS = ['#1e78ff', '#e0243a', '#14a866'];
+const START_LAT = COUNT === 3 ? [-5, 0, 5] : [-4, 4], PARK_LAT = COUNT === 3 ? [-6.5, 0, 6.5] : [-5, 5];
+const ORDINAL = ['1st', '2nd', '3rd'];
+const TRAFFIC_SPEED = 30, CAMERA_MODES = ['cinematic', 'close', 'hood'];
+const FINISH_WAIT = 40; // seconds the others get after the winner finishes
 
 let THREE, scene, renderer, clock, world, gmcModel = null, PAINTS = [], peer = null;
 const race = { mode: 'loading', modeTime: 0, time: 0, count: 0, traffic: [], firstFinish: null };
 
-const players = [0, 1].map(i => ({
+const players = Array.from({ length: COUNT }, (_, i) => i).map(i => ({
   i, conn: null, deviceId: null, lastSeen: 0, url: '', remote: {}, keys: {},
-  car: 0, color: i, ready: false, mesh: null, frame: new RoadFrame(), camera: null,
+  car: 0, color: [0, 1, 5][i], ready: false, mesh: null, frame: new RoadFrame(), camera: null,
   camPos: { x: 0, y: 3, z: 8 }, camAim: { x: 0, y: 1, z: -8 }, camSnap: true, cameraMode: 0, ui: {}
 }));
 const linked = p => !!p.conn?.open;
 
 // ---------- lobby and HUD markup ----------
+document.body.classList.add('p' + COUNT);
+document.title = `APEX — ${COUNT} Players`;
+document.querySelector('.progress').insertAdjacentHTML('beforeend', players.map(p => `<span class="m m${p.i + 1}" id="marker-${p.i}">${p.i + 1}</span>`).join(''));
 for (const p of players) {
   const slot = document.createElement('div');
   slot.className = 'slot'; slot.style.setProperty('--c', COLORS[p.i]);
@@ -49,9 +55,9 @@ function refreshLobby() {
   for (const p of players) {
     const on = linked(p);
     p.ui.qrFrame.hidden = on; p.ui.copy.hidden = on;
-    p.ui.msg.textContent = on ? 'Phone connected ✓' : p.url ? 'Apne phone se scan karo' : 'Connecting…';
+    p.ui.msg.textContent = on ? 'Phone connected ✓' : p.url ? 'Scan with your phone' : 'Connecting…';
     p.ui.car.textContent = CARS[p.car].name;
-    p.ui.state.textContent = !on ? '' : p.ready ? 'READY' : 'Phone par car chuno, phir Ready dabao';
+    p.ui.state.textContent = !on ? '' : p.ready ? 'READY' : 'Pick a car on your phone, then press Ready';
     p.ui.card.classList.toggle('ready', p.ready);
     sendLobby(p);
   }
@@ -70,7 +76,7 @@ function accept(conn) {
   if (!p) { refuse('wrong-link'); return; }
   // A second phone cannot take a seat that is in use. The same phone, or a silent one, can be replaced.
   if (linked(p) && p.deviceId !== id && performance.now() - p.lastSeen < 3000) { refuse('seat-taken'); return; }
-  // One phone = one car: a phone that already drives the other car cannot take this seat as well.
+  // One phone = one car: a phone that already drives another car cannot take this seat as well.
   if (players.some(q => q !== p && linked(q) && q.deviceId === id && performance.now() - q.lastSeen < 3000)) { refuse('one-phone-one-car'); return; }
   const old = p.conn; p.conn = conn; p.deviceId = id; p.lastSeen = performance.now();
   if (old && old !== conn) old.close();
@@ -101,7 +107,7 @@ function onData(p, data) {
 }
 function startHost() {
   const fail = text => { for (const p of players) p.ui.msg.textContent = text; };
-  if (!window.Peer) { fail('PeerJS load nahi hua. Internet check karke refresh karo.'); return; }
+  if (!window.Peer) { fail('Could not load PeerJS. Check your internet and refresh.'); return; }
   peer = new window.Peer(undefined, window.APEX_PEER || { debug: 1 });
   peer.on('open', id => {
     const base = location.href.split(/[?#]/)[0].replace(/[^/]*$/, '');
@@ -112,7 +118,7 @@ function startHost() {
     refreshLobby();
   });
   peer.on('connection', accept);
-  peer.on('error', () => fail('Connection problem. Refresh karke dobara try karo.'));
+  peer.on('error', () => fail('Connection problem. Refresh and try again.'));
   peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); });
 }
 
@@ -173,7 +179,7 @@ function buildCar(p) {
   if (p.mesh) scene.remove(p.mesh);
   const id = CARS[p.car].id;
   p.mesh = new THREE.Group();
-  p.body = id === 'gmc' && gmcModel ? gmcCar() : world.makeCar(id === 'gmc' ? 'suv' : id, PAINTS[p.color]);
+  p.body = id === 'gmc' && gmcModel ? gmcCar() : world.makeCar(id === 'gmc' ? 'suv' : id, PAINTS[p.color], true);
   p.tag = marker(p);
   p.mesh.add(p.body, p.tag); scene.add(p.mesh);
 }
@@ -221,7 +227,7 @@ async function init() {
   $('game-root').replaceChildren(renderer.domElement);
   world = worldModule.createWorld(THREE, scene, renderer);
   const styles = ['sport', 'sedan', 'suv'];
-  race.traffic = Array.from({ length: 24 }, (_, i) => {
+  race.traffic = Array.from({ length: 30 }, (_, i) => {
     const mesh = world.makeCar(styles[i % 3], PAINTS[i % PAINTS.length]); mesh.visible = false; scene.add(mesh);
     return { mesh, active: false, s: 0, lat: 0 };
   });
@@ -229,20 +235,21 @@ async function init() {
   gmcModel = await loadGmc(loader.GLTFLoader);
   if (!gmcModel) CARS.find(c => c.id === 'gmc').name = 'GMC (basic model)';
   players.forEach(buildCar);
+  if (COUNT === 3) $('views').insertAdjacentHTML('beforeend', '<div class="board"><h3>STANDINGS</h3><ol id="board"></ol></div>');
   clock = new THREE.Clock();
   window.addEventListener('resize', resize); resize();
   $('loading-screen').hidden = true;
   toLobby(); startHost(); animate();
 }
 function resize() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, COUNT === 3 ? 1.1 : 1.25));
   renderer.setSize(innerWidth, innerHeight);
 }
 
 // ---------- simulation ----------
 function resetRace() {
   Object.assign(race, { time: 0, count: 0, firstFinish: null });
-  for (const p of players) Object.assign(p, { speed: 0, s: 0, lat: p.i ? 3 : -3, latVel: 0, steer: 0, nitro: 100, nitroOn: false, finish: null, safe: 0, checkpoint: 1, shake: 0, camSnap: true, note: '', noteTime: 0 });
+  for (const p of players) Object.assign(p, { speed: 0, s: 0, lat: START_LAT[p.i], latVel: 0, steer: 0, nitro: 100, nitroOn: false, finish: null, safe: 0, checkpoint: 1, shake: 0, camSnap: true, note: '', noteTime: 0 });
   for (const p of players) { p.frame.taken = new Set(); p.coins = 0; p.treeCd = 0; }
   for (const t of race.traffic) { t.active = false; t.mesh.visible = false; }
   for (let s = 90; s < 300; s += 70) addTraffic(s);
@@ -250,7 +257,7 @@ function resetRace() {
 function addTraffic(s) {
   if (level().open) return;
   const t = race.traffic.find(c => !c.active);
-  if (t) Object.assign(t, { active: true, s, lat: LANES[Math.floor(Math.random() * 3)] });
+  if (t) Object.assign(t, { active: true, s, lat: LANES[Math.floor(Math.random() * LANES.length)] });
 }
 function inputs(p) {
   const any = name => !!(p.keys[name] || p.remote[name]);
@@ -264,7 +271,7 @@ function drive(p, dt, b) {
   if (nitro && !p.nitroOn) audio.nitroStart();
   p.nitroOn = nitro;
   p.nitro = clamp(p.nitro + (nitro ? -26 : 7) * dt, 0, 100);
-  const offRoad = !level().open && Math.abs(p.lat) > 6.3, limit = level().limit || 8.3;
+  const offRoad = !level().open && Math.abs(p.lat) > ROAD_HALF, limit = level().limit || ROAD_HALF + 1.8;
   let target = b.accelerate ? 72 : 12, rate = b.accelerate ? .55 : .3;
   if (nitro) { target = 92; rate = .9; }
   if (b.brake) { target = 0; rate = 1.5; }
@@ -291,18 +298,19 @@ function collisions() {
     p.speed = Math.min(p.speed * .35, 18); p.safe = 2; p.shake = 1; p.latVel = p.lat >= hit.lat ? 5 : -5;
     audio.crash(); note(p, 'CRASH!');
   }
-  const [a, b] = players;
-  if (a.finish === null && b.finish === null && Math.abs(a.s - b.s) < 4.4 && Math.abs(a.lat - b.lat) < 1.9) {
-    const side = a.lat <= b.lat ? -1 : 1, overlap = 1.9 - Math.abs(a.lat - b.lat);
-    a.lat += side * overlap / 2; b.lat -= side * overlap / 2;
-    a.latVel = side * 3; b.latVel = -side * 3;
-    const [rear, front] = a.s < b.s ? [a, b] : [b, a];
-    if (rear.speed > front.speed) { const mean = (rear.speed + front.speed) / 2; rear.speed = mean - 1; front.speed = mean + 1; }
-    a.shake = b.shake = .4;
-  }
+  for (let i = 0; i < players.length; i++) for (let j = i + 1; j < players.length; j++) bump(players[i], players[j]);
+}
+function bump(a, b) {
+  if (a.finish !== null || b.finish !== null || Math.abs(a.s - b.s) >= 4.4 || Math.abs(a.lat - b.lat) >= 1.9) return;
+  const side = a.lat <= b.lat ? -1 : 1, overlap = 1.9 - Math.abs(a.lat - b.lat);
+  a.lat += side * overlap / 2; b.lat -= side * overlap / 2;
+  a.latVel = side * 3; b.latVel = -side * 3;
+  const [rear, front] = a.s < b.s ? [a, b] : [b, a];
+  if (rear.speed > front.speed) { const mean = (rear.speed + front.speed) / 2; rear.speed = mean - 1; front.speed = mean + 1; }
+  a.shake = b.shake = .4;
 }
 function moveTraffic(dt) {
-  const last = Math.min(players[0].s, players[1].s), lead = Math.max(players[0].s, players[1].s);
+  const last = Math.min(...players.map(p => p.s)), lead = Math.max(...players.map(p => p.s));
   let newest = 0;
   for (const t of race.traffic) {
     if (!t.active) continue;
@@ -314,9 +322,9 @@ function moveTraffic(dt) {
 const order = () => [...players].sort((a, b) => (a.finish ?? Infinity) - (b.finish ?? Infinity) || b.s - a.s);
 function finishRace() {
   setMode('finished');
-  const [first, second] = order();
-  $('result-title').textContent = `Player ${first.i + 1} jeet gaya! 🏆`;
-  $('result-list').innerHTML = [first, second].map((p, i) => `${i + 1}. Player ${p.i + 1} · ${CARS[p.car].name} · ${p.finish !== null ? clock_(p.finish) : Math.floor(p.s) + ' m'}`).join('<br>');
+  const ranked = order();
+  $('result-title').textContent = `Player ${ranked[0].i + 1} wins! 🏆`;
+  $('result-list').innerHTML = ranked.map((p, i) => `${i + 1}. Player ${p.i + 1} · ${CARS[p.car].name} · ${p.finish !== null ? clock_(p.finish) : Math.floor(p.s) + ' m'}`).join('<br>');
   screens('gameover-screen');
 }
 function update(dt) {
@@ -330,7 +338,7 @@ function update(dt) {
     race.time += dt;
     for (const p of players) {
       p.safe -= dt; p.noteTime -= dt; p.shake = Math.max(0, p.shake - dt * 2);
-      if (p.finish !== null) { p.speed = damp(p.speed, 0, .8, dt); p.s += p.speed * dt; p.lat = damp(p.lat, p.i ? 4 : -4, 1, dt); p.latVel = 0; p.steer = 0; continue; }
+      if (p.finish !== null) { p.speed = damp(p.speed, 0, .8, dt); p.s += p.speed * dt; p.lat = damp(p.lat, PARK_LAT[p.i], 1, dt); p.latVel = 0; p.steer = 0; continue; }
       drive(p, dt, inputs(p));
       world.emitDust('p' + p.i, p.s, p.lat, p.speed);
       for (const kind of world.collect(p.frame, p.s, p.lat)) {
@@ -366,6 +374,7 @@ function cameraStep(p, dt) {
     const angle = race.modeTime * .5 + p.i * 2;
     eye = [-Math.cos(angle) * 8, p.lat - Math.sin(angle) * 8, 2.6]; aim = [0, p.lat, .6]; fov = 50; rate = 20;
   }
+  if (!level().open) eye[1] = clamp(eye[1], -16, 16);
   p.frame.at(eye[0], eye[1], from); p.frame.at(aim[0], aim[1], look);
   const k = p.camSnap ? 1 : 1 - Math.exp(-rate * dt); p.camSnap = false;
   p.camPos.x += (from.x - p.camPos.x) * k; p.camPos.y += (eye[2] - p.camPos.y) * k; p.camPos.z += (from.z - p.camPos.z) * k;
@@ -399,10 +408,17 @@ function renderView(me, rect, dt) {
   renderer.setViewport(rect.x, rect.y, rect.w, rect.h); renderer.setScissor(rect.x, rect.y, rect.w, rect.h);
   renderer.render(scene, me.camera);
 }
+// Landscape: 2 players side by side; 3 players in a 2x2 grid with standings in the fourth square.
+// Portrait: views are stacked.
+function viewRect(i, w, h) {
+  if (h > w) return { x: 0, y: h - (i + 1) * h / COUNT, w, h: h / COUNT };
+  if (COUNT === 2) return { x: i * w / 2, y: 0, w: w / 2, h };
+  return { x: (i % 2) * w / 2, y: i < 2 ? h / 2 : 0, w: w / 2, h: h / 2 };
+}
 function draw(dt) {
-  const w = innerWidth, h = innerHeight, tall = h > w;
+  const w = innerWidth, h = innerHeight;
   renderer.setScissorTest(true);
-  players.forEach((p, i) => renderView(p, tall ? { x: 0, y: i ? 0 : h / 2, w, h: h / 2 } : { x: i * w / 2, y: 0, w: w / 2, h }, dt));
+  players.forEach((p, i) => renderView(p, viewRect(i, w, h), dt));
   if (race.mode !== 'paused') for (const t of race.traffic) if (t.active) for (const wheel of t.mesh.userData.wheels) wheel.spin.rotation.x -= TRAFFIC_SPEED / .38 * dt * wheel.dir;
   if (race.mode === 'playing') for (const p of players) for (const wheel of p.body.userData.wheels) wheel.spin.rotation.x -= p.speed / .38 * dt * wheel.dir;
   for (const p of players) {
@@ -412,15 +428,21 @@ function draw(dt) {
     for (const flame of fx.flames) { flame.visible = playing && p.nitroOn; flame.scale.z = .8 + Math.random() * .5; }
   }
 }
+let boardText = '';
 function hud() {
-  const first = order()[0];
+  const ranked = order();
   for (const p of players) {
-    p.ui.tag.textContent = `P${p.i + 1} · ${p === first ? '1st' : '2nd'}`;
+    p.ui.tag.textContent = `P${p.i + 1} · ${ORDINAL[ranked.indexOf(p)]}`;
     p.ui.note.textContent = p.noteTime > 0 || p.finish !== null ? p.note : '';
     p.ui.speed.textContent = Math.round(p.speed * 3.6);
     p.ui.rpm.style.width = clamp(p.speed / 92 * 100, 0, 100) + '%';
     p.ui.nitro.style.width = p.nitro + '%';
     $('marker-' + p.i).style.left = clamp(p.s / RACE_LENGTH * 100, 0, 100) + '%';
+  }
+  const board = $('board');
+  if (board) {
+    const text = ranked.map(p => `<li style="--c:${COLORS[p.i]}"><b>P${p.i + 1}</b><span>${p.finish !== null ? clock_(p.finish) : (Math.max(0, RACE_LENGTH - p.s) / 1000).toFixed(1) + ' km left'}</span></li>`).join('');
+    if (text !== boardText) board.innerHTML = boardText = text;
   }
   $('race-time').textContent = clock_(race.time);
 }
@@ -437,18 +459,19 @@ function animate() {
   const dt = Math.min(clock.getDelta(), .05);
   update(dt); draw(dt); hud(); telemetry();
   // One engine sound, following whoever is going faster.
-  const p = players[0].speed >= players[1].speed ? players[0] : players[1], b = inputs(p);
-  audio.update({ active: ['countdown', 'playing'].includes(race.mode), speed: p.speed, throttle: b.accelerate, nitro: p.nitroOn, skid: b.handbrake ? 1 : 0, braking: b.brake, offRoad: Math.abs(p.lat) > 6.3 });
+  const p = players.reduce((a, b) => b.speed > a.speed ? b : a), b = inputs(p);
+  audio.update({ active: ['countdown', 'playing'].includes(race.mode), speed: p.speed, throttle: b.accelerate, nitro: p.nitroOn, skid: b.handbrake ? 1 : 0, braking: b.brake, offRoad: Math.abs(p.lat) > ROAD_HALF });
 }
 
-// ---------- laptop buttons and keyboard (P1: WASD, Shift, Space · P2: arrows, Enter, /) ----------
+// ---------- laptop buttons and keyboard (P1: WASD, Shift, Space · P2: arrows, Enter, / · P3: IJKL, U, O) ----------
 const KEYS = {
   a: [0, 'left'], d: [0, 'right'], w: [0, 'accelerate'], s: [0, 'brake'], shift: [0, 'nitro'], ' ': [0, 'handbrake'],
-  arrowleft: [1, 'left'], arrowright: [1, 'right'], arrowup: [1, 'accelerate'], arrowdown: [1, 'brake'], enter: [1, 'nitro'], '/': [1, 'handbrake']
+  arrowleft: [1, 'left'], arrowright: [1, 'right'], arrowup: [1, 'accelerate'], arrowdown: [1, 'brake'], enter: [1, 'nitro'], '/': [1, 'handbrake'],
+  j: [2, 'left'], l: [2, 'right'], i: [2, 'accelerate'], k: [2, 'brake'], u: [2, 'nitro'], o: [2, 'handbrake']
 };
 const onKey = down => e => {
   const key = e.key.toLowerCase(), map = KEYS[key];
-  if (map) { if (['countdown', 'playing'].includes(race.mode)) e.preventDefault(); players[map[0]].keys[map[1]] = down; }
+  if (map && players[map[0]]) { if (['countdown', 'playing'].includes(race.mode)) e.preventDefault(); players[map[0]].keys[map[1]] = down; }
   if (down && !e.repeat && (key === 'escape' || key === 'p')) togglePause();
 };
 window.addEventListener('keydown', e => { audio.unlock(); onKey(true)(e); });
@@ -465,4 +488,4 @@ $('cars-btn').onclick = toLobby;
 $('cars-btn-2').onclick = toLobby;
 $('sound-toggle').onclick = () => { audio.setEnabled(!audio.enabled); if (audio.enabled) audio.unlock(); $('sound-toggle').classList.toggle('off', !audio.enabled); $('sound-toggle').setAttribute('aria-pressed', String(audio.enabled)); };
 
-init().catch(err => { console.error('APEX 2P boot failed', err); setLoad(99, 'Load nahi hua. Internet check karke page refresh karo.'); });
+init().catch(err => { console.error('APEX 2P boot failed', err); setLoad(99, 'Load failed. Check your internet and refresh the page.'); });
