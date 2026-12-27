@@ -63,5 +63,11 @@ Code: `versus.html`, `js/versus.js`, `css/versus.css`.
 - `js/track.js`: track layout (edit `SEGMENTS` to change corners, `RACE_LENGTH` for race distance).
 - `js/world.js`: sky, road, scenery, gantries, car meshes.
 - `js/carmodel.js`: traffic car geometry.
+- `js/showcars.js`: the three detailed textured cars (Vesta, Riviera Open, Marauder): geometry, materials, canvas textures.
 - `js/game.js`: driving physics, traffic, cinematic camera, menus.
 - `js/audio.js`: synthesised sound effects.
+
+## Crashes and cinematics
+- A close overtake cuts to a random slow-motion angle (side, front, drone, low, roadside). Not used in the hood camera.
+- A hard hit (closing speed of 16 m/s or more, `HARD_HIT` in `js/fx.js`) destroys the car that was struck. In single player you survive two hard hits; the third, or a head-on hit at nitro speed, destroys your car. Taps cost 5% health.
+- Wrecks can take out other traffic. In multiplayer, a car rammed hard is destroyed and repaired after about 2.6 seconds.
