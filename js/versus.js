@@ -2,13 +2,14 @@
 import { RoadFrame, RACE_LENGTH, ROAD_HALF, LANES, curvature } from './track.js';
 import { level } from './levels.js';
 import { RaceAudio } from './audio.js';
+import { createFx, newWreck, stepWreck, poseWreck, HARD_HIT } from './fx.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
 const clock_ = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 const audio = new RaceAudio();
-const CARS = [{ id: 'super', name: 'Supercar' }, { id: 'gmc', name: 'GMC Sierra' }, { id: 'sport', name: 'Sport' }, { id: 'sedan', name: 'Sedan' }, { id: 'suv', name: 'SUV' }];
+const CARS = [{ id: 'vesta', name: 'Apex Vesta', show: true }, { id: 'riviera', name: 'Apex Riviera Open', show: true }, { id: 'marauder', name: 'Apex Marauder', show: true }, { id: 'super', name: 'Supercar' }, { id: 'gmc', name: 'GMC Sierra' }, { id: 'sport', name: 'Sport' }, { id: 'sedan', name: 'Sedan' }, { id: 'suv', name: 'SUV' }];
 const COUNT = new URLSearchParams(location.search).get('players') === '3' ? 3 : 2;
 const COLORS = ['#1e78ff', '#e0243a', '#14a866'];
 const START_LAT = COUNT === 3 ? [-5, 0, 5] : [-4, 4], PARK_LAT = COUNT === 3 ? [-6.5, 0, 6.5] : [-5, 5];
@@ -16,12 +17,12 @@ const ORDINAL = ['1st', '2nd', '3rd'];
 const TRAFFIC_SPEED = 30, CAMERA_MODES = ['cinematic', 'close', 'hood'];
 const FINISH_WAIT = 40; // seconds the others get after the winner finishes
 
-let THREE, scene, renderer, clock, world, gmcModel = null, PAINTS = [], peer = null;
+let THREE, scene, renderer, clock, world, fx3d, gmcModel = null, PAINTS = [], peer = null;
 const race = { mode: 'loading', modeTime: 0, time: 0, count: 0, traffic: [], firstFinish: null };
 
 const players = Array.from({ length: COUNT }, (_, i) => i).map(i => ({
   i, conn: null, deviceId: null, lastSeen: 0, url: '', remote: {}, keys: {},
-  car: 0, color: [0, 1, 5][i], ready: false, mesh: null, frame: new RoadFrame(), camera: null,
+  car: i, color: [0, 1, 5][i], ready: false, mesh: null, frame: new RoadFrame(), camera: null,
   camPos: { x: 0, y: 3, z: 8 }, camAim: { x: 0, y: 1, z: -8 }, camSnap: true, cameraMode: 0, ui: {}
 }));
 const linked = p => !!p.conn?.open;
@@ -67,7 +68,7 @@ function refreshLobby() {
 function send(p, data) { if (linked(p)) { try { p.conn.send(data); } catch (e) { console.warn(e); } } }
 function sendLobby(p) {
   if (race.mode !== 'lobby') return;
-  send(p, { type: 'lobby', player: p.i + 1, carName: CARS[p.car].name, car: p.car, color: p.color, colors: PAINTS.map(c => '#' + c.toString(16).padStart(6, '0')), paintable: CARS[p.car].id !== 'gmc', ready: p.ready });
+  send(p, { type: 'lobby', player: p.i + 1, carName: CARS[p.car].name, car: p.car, color: p.color, colors: PAINTS.map(c => '#' + c.toString(16).padStart(6, '0')), count: CARS.length, paintable: CARS[p.car].id !== 'gmc' && !CARS[p.car].show, ready: p.ready });
 }
 function accept(conn) {
   const p = players[Number(conn.metadata?.player) - 1];
@@ -176,10 +177,10 @@ function gmcCar() {
   return g;
 }
 function buildCar(p) {
-  if (p.mesh) scene.remove(p.mesh);
+  if (p.mesh) { fx3d.repair(p.body); scene.remove(p.mesh); }
   const id = CARS[p.car].id;
   p.mesh = new THREE.Group();
-  p.body = id === 'gmc' && gmcModel ? gmcCar() : world.makeCar(id === 'gmc' ? 'suv' : id, PAINTS[p.color], true);
+  p.body = CARS[p.car].show ? world.makeShowcar(id) : id === 'gmc' && gmcModel ? gmcCar() : world.makeCar(id === 'gmc' ? 'suv' : id, PAINTS[p.color], true);
   p.tag = marker(p);
   p.mesh.add(p.body, p.tag); scene.add(p.mesh);
 }
@@ -226,10 +227,11 @@ async function init() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
   $('game-root').replaceChildren(renderer.domElement);
   world = worldModule.createWorld(THREE, scene, renderer);
+  fx3d = createFx(THREE, scene);
   const styles = ['sport', 'sedan', 'suv'];
   race.traffic = Array.from({ length: 30 }, (_, i) => {
     const mesh = world.makeCar(styles[i % 3], PAINTS[i % PAINTS.length]); mesh.visible = false; scene.add(mesh);
-    return { mesh, active: false, s: 0, lat: 0 };
+    return { mesh, color: PAINTS[i % PAINTS.length], active: false, s: 0, lat: 0, wreck: null };
   });
   for (const p of players) p.camera = new THREE.PerspectiveCamera(58, 1, .1, 1500);
   gmcModel = await loadGmc(loader.GLTFLoader);
@@ -250,14 +252,16 @@ function resize() {
 function resetRace() {
   Object.assign(race, { time: 0, count: 0, firstFinish: null });
   for (const p of players) Object.assign(p, { speed: 0, s: 0, lat: START_LAT[p.i], latVel: 0, steer: 0, nitro: 100, nitroOn: false, finish: null, safe: 0, checkpoint: 1, shake: 0, camSnap: true, note: '', noteTime: 0 });
+  fx3d.reset();
+  for (const p of players) { fx3d.repair(p.body); p.wreck = null; }
   for (const p of players) { p.frame.taken = new Set(); p.coins = 0; p.treeCd = 0; }
-  for (const t of race.traffic) { t.active = false; t.mesh.visible = false; }
+  for (const t of race.traffic) { t.active = false; t.wreck = null; t.mesh.visible = false; fx3d.repair(t.mesh); }
   for (let s = 90; s < 300; s += 70) addTraffic(s);
 }
 function addTraffic(s) {
   if (level().open) return;
   const t = race.traffic.find(c => !c.active);
-  if (t) Object.assign(t, { active: true, s, lat: LANES[Math.floor(Math.random() * LANES.length)] });
+  if (t) { fx3d.repair(t.mesh); Object.assign(t, { active: true, s, lat: LANES[Math.floor(Math.random() * LANES.length)], wreck: null }); }
 }
 function inputs(p) {
   const any = name => !!(p.keys[name] || p.remote[name]);
@@ -289,32 +293,71 @@ function drive(p, dt, b) {
   if (Math.abs(p.lat) > limit) { p.lat = Math.sign(p.lat) * limit; p.latVel = 0; p.speed *= 1 - .6 * dt; p.shake = .5; }
   p.s += v * dt;
 }
-// Traffic hits slow a car down instead of ending the race, so both players stay in it.
+// Traffic hits slow a car down instead of ending the race, so everyone stays in it.
+// A hard hit destroys the car that was struck; a destroyed player is repaired after a moment.
+function destroyTraffic(t, vs, away) {
+  t.wreck = newWreck(t.s, t.lat, vs, away);
+  fx3d.damage(t.mesh); fx3d.explode(t.s, t.lat, t.color, 1, vs); audio.explosion();
+}
+function destroyPlayer(p, vs, away) {
+  p.wreck = newWreck(p.s, p.lat, vs, away); p.nitroOn = false;
+  fx3d.damage(p.body); fx3d.explode(p.s, p.lat, PAINTS[p.color], 1.1, vs); audio.explosion(); note(p, 'DESTROYED!', 2);
+}
+function driveWreck(p, dt) {
+  stepWreck(p.wreck, dt);
+  p.s = p.wreck.s; p.lat = p.wreck.lat; p.speed = p.wreck.vs;
+  fx3d.burn(p.wreck, p.s, p.lat, dt, true, p.speed);
+  if (p.wreck.age < 2.6) return;
+  fx3d.repair(p.body); p.wreck = null;
+  p.lat = clamp(p.lat, 1 - ROAD_HALF, ROAD_HALF - 1); p.latVel = 0; p.speed = 12; p.safe = 2.5; p.camSnap = true;
+}
 function collisions() {
   for (const p of players) {
-    if (p.finish !== null || p.safe > 0) continue;
-    const hit = race.traffic.find(t => t.active && Math.abs(t.s - p.s) < 4.3 && Math.abs(t.lat - p.lat) < 2);
+    if (p.finish !== null || p.safe > 0 || p.wreck) continue;
+    const hit = race.traffic.find(t => t.active && !t.wreck && Math.abs(t.s - p.s) < 4.3 && Math.abs(t.lat - p.lat) < 2);
     if (!hit) continue;
-    p.speed = Math.min(p.speed * .35, 18); p.safe = 2; p.shake = 1; p.latVel = p.lat >= hit.lat ? 5 : -5;
-    audio.crash(); note(p, 'CRASH!');
+    const away = hit.lat >= p.lat ? 1 : -1;
+    if (p.speed - TRAFFIC_SPEED + Math.abs(p.latVel) * 1.2 >= HARD_HIT) { destroyTraffic(hit, Math.max(8, p.speed * .75), away); note(p, 'SMASH!'); }
+    else { audio.bump(); note(p, 'BUMP'); }
+    p.speed = Math.min(p.speed * .35, 18); p.safe = 2; p.shake = 1; p.latVel = -away * 5;
   }
   for (let i = 0; i < players.length; i++) for (let j = i + 1; j < players.length; j++) bump(players[i], players[j]);
 }
 function bump(a, b) {
+  if (a.wreck || b.wreck || a.safe > 0 || b.safe > 0) return;
   if (a.finish !== null || b.finish !== null || Math.abs(a.s - b.s) >= 4.4 || Math.abs(a.lat - b.lat) >= 1.9) return;
   const side = a.lat <= b.lat ? -1 : 1, overlap = 1.9 - Math.abs(a.lat - b.lat);
+  const [rear, front] = a.s < b.s ? [a, b] : [b, a];
+  if (rear.speed - front.speed >= HARD_HIT) { // rammed from behind at high speed
+    destroyPlayer(front, rear.speed * .7, front.lat >= rear.lat ? 1 : -1);
+    rear.speed *= .5; rear.safe = 1.5; rear.shake = 1;
+    return;
+  }
   a.lat += side * overlap / 2; b.lat -= side * overlap / 2;
   a.latVel = side * 3; b.latVel = -side * 3;
-  const [rear, front] = a.s < b.s ? [a, b] : [b, a];
   if (rear.speed > front.speed) { const mean = (rear.speed + front.speed) / 2; rear.speed = mean - 1; front.speed = mean + 1; }
   a.shake = b.shake = .4;
+}
+function pileUp() {
+  for (const w of race.traffic) {
+    if (!w.active || !w.wreck) continue;
+    for (const t of race.traffic) {
+      if (!t.active || t.wreck || Math.abs(t.s - w.s) >= 4.6 || Math.abs(t.lat - w.lat) >= 2.2) continue;
+      const away = t.lat >= w.lat ? 1 : -1;
+      if (Math.abs(w.wreck.vs - TRAFFIC_SPEED) > 10) { destroyTraffic(t, (w.wreck.vs + TRAFFIC_SPEED) / 2, away); w.wreck.vs *= .6; }
+      else t.lat = clamp(t.lat + away * 2.3, 1 - ROAD_HALF, ROAD_HALF - 1);
+    }
+  }
 }
 function moveTraffic(dt) {
   const last = Math.min(...players.map(p => p.s)), lead = Math.max(...players.map(p => p.s));
   let newest = 0;
   for (const t of race.traffic) {
     if (!t.active) continue;
-    t.s += TRAFFIC_SPEED * dt;
+    if (t.wreck) {
+      stepWreck(t.wreck, dt); t.s = t.wreck.s; t.lat = t.wreck.lat;
+      if (t.wreck.age < 7) fx3d.burn(t.wreck, t.s, t.lat, dt, true, t.wreck.vs);
+    } else t.s += TRAFFIC_SPEED * dt;
     if (t.s < last - 45) t.active = false; else newest = Math.max(newest, t.s);
   }
   if (lead + 320 - newest > Math.max(65, 110 - lead / 60)) addTraffic(lead + 320);
@@ -329,6 +372,7 @@ function finishRace() {
 }
 function update(dt) {
   race.modeTime += dt;
+  if (race.mode !== 'paused') fx3d.step(dt);
   if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').textContent = '';
   if (race.mode === 'countdown') {
     const n = Math.floor(race.modeTime) + 1;
@@ -339,6 +383,7 @@ function update(dt) {
     for (const p of players) {
       p.safe -= dt; p.noteTime -= dt; p.shake = Math.max(0, p.shake - dt * 2);
       if (p.finish !== null) { p.speed = damp(p.speed, 0, .8, dt); p.s += p.speed * dt; p.lat = damp(p.lat, PARK_LAT[p.i], 1, dt); p.latVel = 0; p.steer = 0; continue; }
+      if (p.wreck) { driveWreck(p, dt); continue; }
       drive(p, dt, inputs(p));
       world.emitDust('p' + p.i, p.s, p.lat, p.speed);
       for (const kind of world.collect(p.frame, p.s, p.lat)) {
@@ -355,7 +400,7 @@ function update(dt) {
         note(p, race.firstFinish === race.time ? 'FINISH! 🏆' : 'FINISH!', 1e9);
       }
     }
-    moveTraffic(dt); collisions();
+    moveTraffic(dt); collisions(); pileUp();
     if (players.every(p => p.finish !== null) || (race.firstFinish !== null && race.time - race.firstFinish > FINISH_WAIT)) finishRace();
   } else if (race.mode === 'finished') {
     for (const p of players) { p.speed = damp(p.speed, 0, .8, dt); p.s += p.speed * dt; }
@@ -394,15 +439,18 @@ function renderView(me, rect, dt) {
     if (p === me && CAMERA_MODES[me.cameraMode] === 'hood') p.mesh.visible = true;
     me.frame.at(ds, p.lat, spot);
     p.mesh.position.set(spot.x, 0, spot.z);
-    p.mesh.rotation.set(0, -spot.h - Math.atan2(p.latVel, Math.max(18, p.speed)) * .7 - p.steer * .03, 0);
+    p.mesh.rotation.set(0, -spot.h - Math.atan2(p.latVel, Math.max(18, p.speed)) * .7 - p.steer * .03, 0, 'XYZ');
+    if (p.wreck) poseWreck(p.mesh, p.wreck, spot.h);
     p.tag.visible = p !== me && race.mode !== 'lobby';
   }
   for (const t of race.traffic) {
     const ds = t.s - me.s; t.mesh.visible = race.mode !== 'lobby' && t.active && ds > -45 && ds < 360;
     if (!t.mesh.visible) continue;
-    me.frame.at(ds, t.lat, spot); t.mesh.position.set(spot.x, 0, spot.z); t.mesh.rotation.y = -spot.h;
+    me.frame.at(ds, t.lat, spot); t.mesh.position.set(spot.x, 0, spot.z);
+    if (t.wreck) poseWreck(t.mesh, t.wreck, spot.h); else t.mesh.rotation.set(0, -spot.h, 0);
   }
   if (race.mode !== 'paused') { me.heading = (me.heading || 0) + curvature(me.s) * me.speed * dt; cameraStep(me, dt); }
+  fx3d.place(me.frame);
   world.horizon.rotation.y = me.heading || 0;
   me.camera.aspect = rect.w / rect.h; me.camera.updateProjectionMatrix();
   renderer.setViewport(rect.x, rect.y, rect.w, rect.h); renderer.setScissor(rect.x, rect.y, rect.w, rect.h);
@@ -419,13 +467,13 @@ function draw(dt) {
   const w = innerWidth, h = innerHeight;
   renderer.setScissorTest(true);
   players.forEach((p, i) => renderView(p, viewRect(i, w, h), dt));
-  if (race.mode !== 'paused') for (const t of race.traffic) if (t.active) for (const wheel of t.mesh.userData.wheels) wheel.spin.rotation.x -= TRAFFIC_SPEED / .38 * dt * wheel.dir;
+  if (race.mode !== 'paused') for (const t of race.traffic) if (t.active && !t.wreck) for (const wheel of t.mesh.userData.wheels) wheel.spin.rotation.x -= TRAFFIC_SPEED / .38 * dt * wheel.dir;
   if (race.mode === 'playing') for (const p of players) for (const wheel of p.body.userData.wheels) wheel.spin.rotation.x -= p.speed / .38 * dt * wheel.dir;
   for (const p of players) {
     const fx = p.body.userData.fx; if (!fx) continue;
     const playing = race.mode === 'playing', braking = playing && inputs(p).brake;
     for (const glow of fx.brakes) glow.visible = !!braking;
-    for (const flame of fx.flames) { flame.visible = playing && p.nitroOn; flame.scale.z = .8 + Math.random() * .5; }
+    for (const flame of fx.flames) { flame.visible = playing && p.nitroOn && !p.wreck; flame.scale.z = .8 + Math.random() * .5; }
   }
 }
 let boardText = '';
@@ -460,7 +508,7 @@ function animate() {
   update(dt); draw(dt); hud(); telemetry();
   // One engine sound, following whoever is going faster.
   const p = players.reduce((a, b) => b.speed > a.speed ? b : a), b = inputs(p);
-  audio.update({ active: ['countdown', 'playing'].includes(race.mode), speed: p.speed, throttle: b.accelerate, nitro: p.nitroOn, skid: b.handbrake ? 1 : 0, braking: b.brake, offRoad: Math.abs(p.lat) > ROAD_HALF });
+  audio.update({ car: CARS[p.car].id, active: ['countdown', 'playing'].includes(race.mode), speed: p.speed, throttle: b.accelerate, nitro: p.nitroOn, skid: b.handbrake ? 1 : 0, braking: b.brake, offRoad: Math.abs(p.lat) > ROAD_HALF });
 }
 
 // ---------- laptop buttons and keyboard (P1: WASD, Shift, Space · P2: arrows, Enter, / · P3: IJKL, U, O) ----------

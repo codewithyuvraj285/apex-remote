@@ -2,8 +2,9 @@ import { GameLink } from './network.js';
 import { RoadFrame, RACE_LENGTH, ROAD_HALF, LANES, curvature } from './track.js';
 import { level } from './levels.js';
 import { RaceAudio } from './audio.js';
+import { createFx, newWreck, stepWreck, poseWreck, HARD_HIT } from './fx.js';
 
-let THREE, GLTFLoader, scene, camera, renderer, clock, world, player, truck, brakeGlows = [], link, controllerUrl = '';
+let THREE, GLTFLoader, scene, camera, renderer, clock, world, fx3d, player, truck, brakeGlows = [], link, controllerUrl = '';
 let engineReady = false, engineLoading = null;
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -13,7 +14,8 @@ const frame = new RoadFrame();
 const TRAFFIC_SPEED = 30, CAMERA_MODES = ['cinematic', 'close', 'hood'];
 const state = {
   mode: 'menu', modeTime: 0, speed: 0, s: 0, lat: 0, latVel: 0, steer: 0, nitro: 100, buttons: {}, remote: {},
-  traffic: [], spawn: 0, time: 0, checkpoint: 1, cameraMode: 0, shot: null, shotCooldown: 0, shake: 0,
+  traffic: [], spawn: 0, time: 0, checkpoint: 1, cameraMode: 0, shot: null, shotCooldown: 0, lastShot: '', shake: 0,
+  hp: 100, hitCd: 0, wreck: null,
   menuFocus: -1, menuNavAt: 0, confirmWasDown: true, backWasDown: true
 };
 
@@ -41,14 +43,14 @@ async function init() {
   resize();
   clock = new THREE.Clock();
   world = worldModule.createWorld(THREE, scene, renderer);
+  fx3d = createFx(THREE, scene);
   const styles = ['sport', 'sedan', 'suv'], paints = worldModule.PAINTS;
   state.traffic = Array.from({ length: 12 }, (_, i) => {
     const mesh = world.makeCar(styles[i % 3], paints[i % paints.length]); mesh.visible = false; scene.add(mesh);
-    return { mesh, active: false, s: 0, lat: 0, passed: false };
+    return { mesh, color: paints[i % paints.length], active: false, s: 0, lat: 0, passed: false, wreck: null };
   });
   player = new THREE.Group(); scene.add(player);
   await loadTruck();
-  addTruckLights();
   setLoadProgress(100, 'Ready');
   window.addEventListener('resize', resize);
   animate();
@@ -76,11 +78,29 @@ function loadTruck() {
       bounds = solidBounds();
       const center = bounds.getCenter(new THREE.Vector3());
       model.position.set(-center.x, -bounds.min.y, -center.z);
-      truck = model; player.add(model); resolve();
+      gmcModel = model; resolve();
     }, xhr => {
       if (xhr.lengthComputable) setLoadProgress(Math.min(92, 15 + xhr.loaded / xhr.total * 77), 'Loading car');
     }, () => reject(new Error('GMC Sierra 3D model could not be loaded.')));
   });
+}
+// Car picker on the start screen.
+let gmcModel = null, carChoice = 'vesta', carShown = '';
+try { carChoice = localStorage.getItem('apex-car') || carChoice; } catch {}
+const carSelect = document.createElement('select');
+carSelect.setAttribute('aria-label', 'Car');
+carSelect.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:64px;z-index:20;padding:10px 16px;font:700 16px sans-serif;color:#fff;background:#101827;border:2px solid #ff3045;border-radius:8px;pointer-events:auto';
+for (const [id, name] of [['vesta', 'Apex Vesta'], ['riviera', 'Apex Riviera Open'], ['marauder', 'Apex Marauder'], ['gmc', 'GMC Sierra']]) carSelect.add(new Option(name, id, false, id === carChoice));
+if (carSelect.selectedIndex < 0) carSelect.selectedIndex = 0;
+carChoice = carSelect.value;
+carSelect.onchange = () => { carChoice = carSelect.value; try { localStorage.setItem('apex-car', carChoice); } catch {} };
+$('start-screen').append(carSelect);
+function applyCar() {
+  if (carShown === carChoice) return;
+  if (truck) fx3d.repair(truck); // the GMC model is reused when picked again
+  player.clear(); brakeGlows = []; carShown = carChoice;
+  if (carChoice === 'gmc') { truck = gmcModel; player.add(truck); addTruckLights(); }
+  else { truck = world.makeShowcar(carChoice); player.add(truck); }
 }
 function addTruckLights() {
   truck.updateMatrixWorld(true);
@@ -122,14 +142,16 @@ async function startGame() {
       $('loading-screen').hidden = true;
     } else return;
   }
+  applyCar();
   resetRace();
   show(null); hudVisible(true); $('pair-panel').hidden = true;
   setMode('countdown');
 }
 function resetRace() {
-  Object.assign(state, { speed: 0, s: 0, lat: 0, latVel: 0, steer: 0, nitro: 100, spawn: 0, time: 0, checkpoint: 1, shot: null, shotCooldown: 0, shake: 0, count: 0, coins: 0, treeCd: 0 });
+  Object.assign(state, { speed: 0, s: 0, lat: 0, latVel: 0, steer: 0, nitro: 100, spawn: 0, time: 0, checkpoint: 1, shot: null, shotCooldown: 0, shake: 0, count: 0, coins: 0, treeCd: 0, hp: 100, hitCd: 0, wreck: null });
+  fx3d.reset(); if (truck) fx3d.repair(truck);
   frame.taken = new Set();
-  for (const t of state.traffic) { t.active = false; t.mesh.visible = false; }
+  for (const t of state.traffic) { t.active = false; t.wreck = null; t.mesh.visible = false; fx3d.repair(t.mesh); }
   for (let s = 90; s < 300; s += 55) spawnTraffic(s);
   camSnap = true; banner('');
 }
@@ -226,7 +248,8 @@ function spawnTraffic(ahead = 300) {
   const t = state.traffic.find(c => !c.active);
   const s = state.s + ahead;
   if (!t || state.traffic.some(c => c.active && Math.abs(c.s - s) < 55)) return;
-  Object.assign(t, { active: true, s, lat: LANES[Math.floor(Math.random() * LANES.length)], passed: false });
+  fx3d.repair(t.mesh);
+  Object.assign(t, { active: true, s, lat: LANES[Math.floor(Math.random() * LANES.length)], passed: false, wreck: null });
 }
 function drive(dt, b) {
   const nitro = b.nitro && state.nitro > 1 && state.speed > 8;
@@ -254,33 +277,120 @@ function drive(dt, b) {
   state.s += v * dt;
   return { nitro, offRoad, skid: clamp((Math.abs(push) - 3) / 4 + (b.handbrake ? 1 : 0), 0, 1) * grip };
 }
+// ---------- destruction ----------
+function destroyTraffic(t, vs, away, power = 1) {
+  t.wreck = newWreck(t.s, t.lat, vs, away, power);
+  fx3d.damage(t.mesh);
+  fx3d.explode(t.s, t.lat, t.color, power, vs);
+  audio.explosion();
+}
+function destroyPlayer(away) {
+  state.hp = 0;
+  state.wreck = newWreck(state.s, state.lat, state.speed * .55, away, 1.1);
+  fx3d.damage(truck);
+  fx3d.explode(state.s, state.lat, 0xc9122b, 1.3, state.speed * .5);
+  audio.explosion();
+  state.speed = 0; state.latVel = 0; state.steer = 0;
+  endRace('gameover');
+}
+function hurt(amount, away) {
+  state.hp = Math.max(0, state.hp - amount);
+  if (state.hp <= 0) destroyPlayer(away);
+}
+function collide(t) {
+  const ds = t.s - state.s, gap = t.lat - state.lat;
+  if (state.hitCd > 0 || Math.abs(ds) >= 4.3 || Math.abs(gap) >= 2) return;
+  const away = gap >= 0 ? 1 : -1, otherSpeed = t.wreck ? t.wreck.vs : TRAFFIC_SPEED;
+  const closing = ds >= 0 ? state.speed - otherSpeed : otherSpeed - state.speed;
+  const impact = closing + Math.abs(state.latVel) * 1.2;
+  state.hitCd = .7; state.shake = 1;
+  state.latVel = -away * 4;
+  if (impact < HARD_HIT) { // a tap: both cars survive
+    audio.bump(); banner('BUMP', .5);
+    if (ds >= 0) state.speed = Math.min(state.speed, Math.max(12, otherSpeed - 3));
+    const shove = away * (2.1 - Math.abs(gap));
+    if (t.wreck) t.wreck.lat += shove; else t.lat = clamp(t.lat + shove, 1 - ROAD_HALF, ROAD_HALF - 1);
+    hurt(5, -away);
+    return;
+  }
+  const vs = Math.max(8, state.speed * .75), brutal = impact > 52 && Math.abs(gap) < 1 && !t.wreck;
+  if (t.wreck) { // ploughing through a wreck throws it aside
+    Object.assign(t.wreck, { vs, vl: away * 11, vy: 4, rollRate: away * 8 });
+    fx3d.explode(t.s, t.lat, t.color, .5, vs); audio.crash();
+  } else destroyTraffic(t, vs, away);
+  state.speed *= .55;
+  banner(brutal ? 'WRECKED!' : 'SMASH!', .9);
+  hurt(brutal ? 100 : t.wreck.age > .2 ? 17 : 34, -away);
+  if (state.mode === 'playing') startShot('crash', t, -away);
+}
+// Flying wrecks destroy whatever they hit.
+function pileUp() {
+  for (const w of state.traffic) {
+    if (!w.active || !w.wreck) continue;
+    for (const t of state.traffic) {
+      if (!t.active || t.wreck || Math.abs(t.s - w.wreck.s) >= 4.6 || Math.abs(t.lat - w.wreck.lat) >= 2.2) continue;
+      const away = t.lat >= w.wreck.lat ? 1 : -1;
+      if (Math.abs(w.wreck.vs - TRAFFIC_SPEED) > 10) { destroyTraffic(t, (w.wreck.vs + TRAFFIC_SPEED) / 2, away, .85); w.wreck.vs *= .6; }
+      else t.lat = clamp(t.lat + away * 2.3, 1 - ROAD_HALF, ROAD_HALF - 1); // steer around it
+    }
+  }
+}
 function moveTraffic(dt, racing) {
   for (const t of state.traffic) {
     if (!t.active) continue;
-    t.s += TRAFFIC_SPEED * dt;
+    if (t.wreck) { stepWreck(t.wreck, dt); t.s = t.wreck.s; t.lat = t.wreck.lat; }
+    else if (state.mode !== 'gameover') t.s += TRAFFIC_SPEED * dt; // the rest stop at the crash scene
     const ds = t.s - state.s, gap = t.lat - state.lat;
+    if (t.wreck && t.wreck.age < 7) fx3d.burn(t.wreck, t.s, t.lat, dt, true, t.wreck.vs);
     if (ds < -45 || ds > 380) { t.active = false; continue; }
-    if (!racing) continue;
-    if (!state.shot && Math.abs(ds) < 4.3 && Math.abs(gap) < 2) { endRace('gameover'); return; }
-    // A close overtake triggers the side camera, on the opposite side of the other car.
-    if (!t.passed && ds < 9 && ds > 3 && Math.abs(gap) < 5.6) {
+    if (!racing || state.mode !== 'playing') continue;
+    if (state.shot?.type !== 'pass') collide(t); // the path is checked clear before an overtake shot
+    // A close overtake cuts to a cinematic angle.
+    if (!t.passed && !t.wreck && ds < 8 && ds > 2 && Math.abs(gap) >= 2 && Math.abs(gap) < 5) {
       t.passed = true; audio.passBy(); state.shake = Math.max(state.shake, .25);
-      if (state.cameraMode === 0 && state.shotCooldown <= 0 && state.speed > TRAFFIC_SPEED + 20 && !state.traffic.some(c => c !== t && c.active && c.s - state.s > 8 && c.s - state.s < 80) && Math.abs(gap) > 2.8 && Math.abs(curvature(state.s + 30)) < 1 / 100) {
-        state.shot = { time: 0, side: gap > 0 ? -1 : 1 }; state.shotCooldown = 7;
-      }
+      const blocked = state.traffic.some(c => c !== t && c.active && c.s - state.s > 0 && c.s - state.s < 50 && Math.abs(c.lat - state.lat) < 2.6);
+      if (CAMERA_MODES[state.cameraMode] !== 'hood' && !state.shot && state.shotCooldown <= 0 && state.speed > TRAFFIC_SPEED + 8 && !blocked && Math.abs(curvature(state.s + 20)) < 1 / 90) startShot('pass', t, gap > 0 ? -1 : 1);
     }
   }
+  if (racing) pileUp();
+}
+
+// ---------- cinematic shots ----------
+const ANGLES = ['side', 'front', 'drone', 'low', 'roadside'];
+function startShot(type, target, side) {
+  let angle = 'crash';
+  if (type === 'pass') {
+    const choices = ANGLES.filter(a => a !== state.lastShot && (a !== 'low' || Math.abs(target.lat - state.lat) > 3.6));
+    angle = state.lastShot = choices[Math.floor(Math.random() * choices.length)];
+    state.shotCooldown = 4.5;
+  }
+  state.shot = { type, angle, target, side, time: 0, length: type === 'pass' ? 1.8 : 1.5, anchor: state.s + 17 };
+  camSnap = true;
+}
+function shotCamera() {
+  const { angle, side, target, anchor } = state.shot, p = state.shot.time / state.shot.length;
+  const od = clamp(target.s - state.s, -14, 30), ol = target.lat, me = state.lat;
+  const midS = od / 2, midL = (me + ol) / 2;
+  let eye, aim, fov;
+  if (angle === 'side') { eye = [midS + 3 - p * 6, me + side * (8 + p), 1.5 + p * .7]; aim = [midS * .5, (me + midL) / 2, .9]; fov = 54; }
+  else if (angle === 'front') { eye = [12 - p * 3, me + side * 2.6, 1.25]; aim = [0, midL, .9]; fov = 50; }
+  else if (angle === 'drone') { eye = [midS - 7 + p * 9, midL + side * 3, 11 - p * 2.5]; aim = [midS + 1, midL, .4]; fov = 54; }
+  else if (angle === 'low') { eye = [-5 + p * 3.5, midL, .55]; aim = [5, me * .7 + ol * .3, .85]; fov = 70; }
+  else if (angle === 'roadside') { eye = [anchor - state.s, (ol >= me ? 1 : -1) * (ROAD_HALF + 2.3), 1.15]; aim = [midS * .4, midL, .9]; fov = 44; }
+  else { eye = [od - 8 + p * 5, ol + side * (7.5 - p * 1.5), 2.2 + p]; aim = [od, ol, .9]; fov = 52; } // crash
+  eye[1] = clamp(eye[1], -(ROAD_HALF + 2.5), ROAD_HALF + 2.5);
+  return { eye, aim, fov };
 }
 function update(dt) {
   state.modeTime += dt;
   remoteMenu();
   const b = inputs();
   let fx = { nitro: false, offRoad: false, skid: 0 }, sim = dt;
-  if (state.shot) {
-    state.shot.time += dt; sim = dt * .45; // slow motion for the pass
-    if (state.shot.time > 1.7) state.shot = null;
+  if (state.shot && state.mode !== 'paused') {
+    state.shot.time += dt; sim = dt * .35; // slow motion
+    if (state.shot.time > state.shot.length) { state.shot = null; camSnap = true; }
   }
-  state.shotCooldown -= dt; state.shake = Math.max(0, state.shake - dt * 2);
+  state.shotCooldown -= dt; state.hitCd -= sim; state.shake = Math.max(0, state.shake - dt * 2);
   if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').textContent = '';
 
   if (state.mode === 'countdown') {
@@ -299,8 +409,8 @@ function update(dt) {
       const tree = world.hitTree(state.s, state.lat);
       if (tree) { state.treeCd = .6; state.speed *= .35; state.latVel = (state.lat >= tree.lat ? 1 : -1) * 7; state.shake = .9; banner('CRASH!', .6); }
     }
-    if (state.shot) { // keep the car safe and in lane while the camera is away
-      state.lat = clamp(state.lat, 1 - ROAD_HALF, ROAD_HALF - 1); state.latVel *= .9;
+    if (state.shot?.type === 'pass') { // hold the line while the camera is away
+      state.lat = clamp(state.lat, 1 - ROAD_HALF, ROAD_HALF - 1); state.latVel = 0;
     }
     moveTraffic(sim, true);
     if ((state.spawn -= sim) <= 0) { spawnTraffic(); state.spawn = Math.max(.8, 1.7 - state.s / 3000); }
@@ -309,11 +419,19 @@ function update(dt) {
   } else if (state.mode === 'finished') {
     state.speed = damp(state.speed, 0, .8, dt); state.s += state.speed * dt; state.lat = damp(state.lat, 0, 1, dt); state.latVel = 0; state.steer = 0;
     moveTraffic(dt, false);
+  } else if (state.mode === 'gameover') {
+    moveTraffic(sim, false);
+    if (state.wreck) { stepWreck(state.wreck, sim); state.s = state.wreck.s; state.lat = state.wreck.lat; }
+  }
+  if (state.mode !== 'paused') {
+    if (state.wreck) fx3d.burn(state.wreck, state.s, state.lat, sim, true, state.wreck.vs);
+    else if (state.hp < 70 && ['playing', 'finished'].includes(state.mode)) fx3d.burn(state.smoke ||= {}, state.s - 1.6, state.lat, sim, state.hp < 35, state.speed);
+    fx3d.step(sim);
   }
   if (['gameover', 'finished'].includes(state.mode) && !state.cardShown && state.modeTime > 1.6) { state.cardShown = true; show('gameover-screen'); }
 
   if (state.mode !== 'paused') render3d(dt, sim, b, fx);
-  const rpm = audio.update({ active: ['countdown', 'playing', 'finished'].includes(state.mode), speed: state.speed, throttle: b.accelerate, nitro: fx.nitro, skid: fx.skid, braking: b.brake, offRoad: fx.offRoad });
+  const rpm = audio.update({ active: ['countdown', 'playing', 'finished'].includes(state.mode), speed: state.speed, throttle: b.accelerate, nitro: fx.nitro, skid: fx.skid, braking: b.brake, offRoad: fx.offRoad, car: carChoice });
   hud(rpm);
 }
 
@@ -328,16 +446,26 @@ function render3d(dt, sim, b, fx) {
   player.position.set(spot.x, state.speed > 1 ? Math.sin(performance.now() * .02) * .006 * Math.min(1, state.speed / 30) : 0, spot.z);
   const drift = b.handbrake && state.mode === 'playing' ? 2.4 : 1;
   player.rotation.set(0, -Math.atan2(state.latVel, Math.max(18, state.speed)) * .7 * drift - state.steer * .03, 0);
+  if (state.wreck) poseWreck(player, state.wreck, 0);
   if (truck) { // body roll and brake dive
     truck.rotation.z = damp(truck.rotation.z, clamp(state.steer * state.speed * .0009 + curvature(state.s) * state.speed * state.speed * .0006, -.06, .06), 5, dt);
+  }
+  for (const w of truck?.userData.wheels || []) w.spin.rotation.x -= state.speed / .385 * sim * w.dir;
+  const carFx = truck?.userData.fx;
+  if (carFx) {
+    for (const g of carFx.brakes) g.visible = !state.wreck && state.mode === 'playing' && !!b.brake;
+    for (const f of carFx.flames) { f.visible = !!fx.nitro && !state.wreck; f.scale.z = .8 + Math.random() * .5; }
   }
   for (const g of brakeGlows) g.scale.setScalar(b.brake || b.handbrake ? 1.5 : .65);
   for (const t of state.traffic) {
     const ds = t.s - state.s; t.mesh.visible = t.active && ds < 360;
     if (!t.mesh.visible) continue;
-    frame.at(ds, t.lat, spot); t.mesh.position.set(spot.x, 0, spot.z); t.mesh.rotation.y = -spot.h;
+    frame.at(ds, t.lat, spot); t.mesh.position.set(spot.x, 0, spot.z);
+    if (t.wreck) { poseWreck(t.mesh, t.wreck, spot.h); continue; }
+    t.mesh.rotation.set(0, -spot.h, 0);
     for (const w of t.mesh.userData.wheels) w.spin.rotation.x -= TRAFFIC_SPEED / .38 * sim * w.dir * (state.mode === 'gameover' ? 0 : 1);
   }
+  fx3d.place(frame);
   // distant scenery turns as the road turns
   state.heading = (state.heading || 0) + curvature(state.s) * state.speed * sim;
   world.horizon.rotation.y = state.heading;
@@ -358,10 +486,8 @@ function cameraStep(dt) {
   } else if (state.mode === 'gameover' || state.mode === 'finished') {
     const angle = .5 + t * .35;
     eye = [-Math.cos(angle) * 9, state.lat - Math.sin(angle) * 9, 2.6]; aim = [0, state.lat, 1]; fov = 50; rate = 2.5;
-  } else if (state.shot) { // pull out and show the flank of the player's car
-    const p = state.shot.time / 1.7;
-    eye = [2.6 - p * 5, state.lat + state.shot.side * (9.5 + p * 1.5), 3 + p * .7];
-    aim = [.4, state.lat - state.shot.side * 1.6, .95]; fov = 52; rate = 7;
+  } else if (state.shot) {
+    ({ eye, aim, fov } = shotCamera()); rate = 30;
   }
   eye[1] = level().open ? eye[1] : clamp(eye[1], -16, 16);
   frame.at(eye[0], eye[1], from); frame.at(aim[0], aim[1], look);
@@ -372,7 +498,7 @@ function cameraStep(dt) {
   camera.position.set(camPos.x + (Math.random() - .5) * jolt, camPos.y + (Math.random() - .5) * jolt, camPos.z);
   camera.lookAt(camAim.x, camAim.y, camAim.z);
   if (!state.shot && state.mode === 'playing') camera.rotateZ(clamp(curvature(state.s + 15) * v * v * .0011, -.07, .07) * (mode === 'hood' ? 1.4 : 1));
-  camera.fov = damp(camera.fov, fov, 3, dt); camera.updateProjectionMatrix();
+  camera.fov = state.shot ? fov : damp(camera.fov, fov, 3, dt); camera.updateProjectionMatrix();
   $('game-shell').classList.toggle('letterbox', !!state.shot || state.mode === 'countdown');
 }
 function hud(rpm) {
@@ -381,6 +507,7 @@ function hud(rpm) {
   $('progress-marker').style.left = clamp(state.s / RACE_LENGTH * 100, 0, 100) + '%';
   $('rpm-bar').style.width = clamp((rpm || state.speed / 92) * 100, 0, 100) + '%';
   $('nitro-bar').style.width = state.nitro + '%';
+  $('hp-bar').style.width = state.hp + '%';
   coinEl.hidden = $('hud').hidden; coinEl.textContent = '\u25CF ' + (state.coins || 0);
 }
 const coinEl = Object.assign(document.createElement('div'), { hidden: true });

@@ -1,6 +1,7 @@
 // Scene construction. THREE is injected because it is loaded lazily.
 import { STYLES, buildBody, buildWheel } from './carmodel.js';
 import { level } from './levels.js';
+import { SHOWCARS, TEXTURE_SIZE, buildShowcar, buildCaliper, materialSpecs, drawTexture } from './showcars.js';
 import { RACE_LENGTH, ROAD_HALF as W, curvature } from './track.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -182,68 +183,152 @@ export function createWorld(THREE, scene, renderer) {
   instanced(new THREE.BoxGeometry(1.3, .5, 1.3), std(0x55565e, .8), street.map(p => ({ ...p, y: .25 })));
 
   // Facades: every window is drawn once per floor, so tall towers never look stretched.
-  const facade = (wall, frameColor, glassColors, litRate, cols, gapX, gapY) => {
-    const lights = [];
-    const map = canvasTexture(256, 512, (g, w, h) => {
-      g.fillStyle = wall; g.fillRect(0, 0, w, h);
-      const cw = w / cols, ch = h / 12;
+  // Three maps per facade: colour, night glow, and roughness/metalness so glass shines and walls stay matte.
+  const facade = (wall, frameColor, glassColors, litRate, cols, gapX, gapY, brick = false) => {
+    const lights = [], panes = [], W2 = 512, H2 = 1024, cw = W2 / cols, ch = H2 / 12;
+    const map = canvasTexture(W2, H2, g => {
+      g.fillStyle = wall; g.fillRect(0, 0, W2, H2);
+      if (brick) for (let y = 0; y < H2; y += 7) for (let x = (y / 7 % 2) * -9; x < W2; x += 18) { g.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,210,180'},${rand(.03, .16)})`; g.fillRect(x + 1, y + 1, 16, 5); }
+      else for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${i % 2 ? '255,255,255' : '0,0,0'},.05)`; g.fillRect(rand(0, W2), rand(0, H2), 3, 3); }
+      for (let i = 0; i < 70; i++) { const x = rand(0, W2), y = rand(0, H2), gr = g.createLinearGradient(0, y, 0, y + 110); gr.addColorStop(0, 'rgba(20,15,10,.22)'); gr.addColorStop(1, 'rgba(20,15,10,0)'); g.fillStyle = gr; g.fillRect(x, y, rand(2, 9), 110); } // rain streaks
       for (let row = 0; row < 12; row++) {
-        g.fillStyle = frameColor; g.fillRect(0, row * ch, w, 3);
+        g.fillStyle = frameColor; g.fillRect(0, row * ch, W2, 5);
+        g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(0, row * ch + 5, W2, 4);
         for (let c = 0; c < cols; c++) {
-          const lit = Math.random() < litRate, x = c * cw + gapX, y = row * ch + gapY, ww = cw - gapX * 2, wh = ch - gapY * 2;
-          g.fillStyle = lit ? ['#ffd58c', '#fff0c4', '#bfe2ff'][rand(0, 3) | 0] : glassColors[rand(0, glassColors.length) | 0]; g.fillRect(x, y, ww, wh);
-          g.fillStyle = frameColor; g.fillRect(x + ww / 2 - 1, y, 2, wh);
+          const lit = Math.random() < litRate, x = c * cw + gapX * 2, y = row * ch + gapY * 2, ww = cw - gapX * 4, wh = ch - gapY * 4;
+          panes.push([x, y, ww, wh]);
+          g.fillStyle = frameColor; g.fillRect(x - 3, y - 3, ww + 6, wh + 6); // window frame
+          const gr = g.createLinearGradient(x, y, x, y + wh);
+          if (lit) { const tone = ['#ffd58c', '#fff0c4', '#bfe2ff'][rand(0, 3) | 0]; gr.addColorStop(0, tone); gr.addColorStop(1, '#8a6a45'); }
+          else { gr.addColorStop(0, '#8fa9c4'); gr.addColorStop(.35, glassColors[rand(0, glassColors.length) | 0]); gr.addColorStop(1, '#141b26'); }
+          g.fillStyle = gr; g.fillRect(x, y, ww, wh);
+          const roll = Math.random();
+          if (roll < .22) { g.fillStyle = lit ? 'rgba(120,70,40,.45)' : 'rgba(215,205,185,.4)'; g.fillRect(x, y, ww, wh * rand(.2, .6)); } // blind
+          else if (roll < .4) { g.fillStyle = 'rgba(190,150,120,.35)'; g.fillRect(x, y, ww * .24, wh); g.fillRect(x + ww * .76, y, ww * .24, wh); } // curtains
+          else if (!lit) { g.fillStyle = 'rgba(255,255,255,.09)'; g.beginPath(); g.moveTo(x + ww * .15, y + wh); g.lineTo(x + ww * .55, y); g.lineTo(x + ww * .8, y); g.lineTo(x + ww * .4, y + wh); g.fill(); }
+          g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x, y, ww, 4); g.fillRect(x, y, 3, wh); // recess shadow
+          g.fillStyle = frameColor; g.fillRect(x + ww / 2 - 1.5, y, 3, wh); g.fillRect(x, y + wh * .3, ww, 2);
+          g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(x - 5, y + wh + 3, ww + 10, 3); // sill
+          g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x - 5, y + wh + 6, ww + 10, 4);
           if (lit) lights.push([x, y, ww, wh]);
         }
       }
     });
-    const glowMap = canvasTexture(256, 512, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#d9b77a'; for (const r of lights) g.fillRect(...r); });
-    return std(0xffffff, .35, .35, { map, emissive: 0xffffff, emissiveMap: glowMap, emissiveIntensity: .8 });
+    const glowMap = canvasTexture(W2, H2, g => { g.fillStyle = '#000'; g.fillRect(0, 0, W2, H2); g.fillStyle = '#c9a56a'; for (const r of lights) g.fillRect(...r); });
+    const orm = canvasTexture(W2, H2, g => { g.fillStyle = 'rgb(0,225,0)'; g.fillRect(0, 0, W2, H2); g.fillStyle = 'rgb(0,28,190)'; for (const r of panes) g.fillRect(...r); });
+    orm.colorSpace = THREE.NoColorSpace;
+    return std(0xffffff, 1, 1, { map, roughnessMap: orm, metalnessMap: orm, emissive: 0xffffff, emissiveMap: glowMap, emissiveIntensity: .8, envMapIntensity: 1.5 });
   };
   const facades = [
     facade('#1d2f45', '#6f8aa8', ['#2c4d72', '#3a6491', '#25405f'], .18, 8, 2, 3), // glass tower
-    facade('#8d7b6a', '#6d5d50', ['#35404f', '#465468'], .34, 5, 11, 9),           // apartments
+    facade('#a08c79', '#6d5d50', ['#35404f', '#465468'], .34, 5, 11, 9),           // apartments
     facade('#c3c6cc', '#8c9099', ['#31465e', '#415a78'], .24, 6, 5, 9),            // office
-    facade('#7a3f34', '#5b2c24', ['#2e3846', '#3d4a5c'], .4, 4, 15, 8),            // brick
+    facade('#8a4535', '#d8cbb8', ['#2e3846', '#3d4a5c'], .4, 4, 15, 8, true),      // brick
     facade('#171b26', '#c8a45c', ['#1f2a3d', '#2a3850'], .3, 7, 4, 4)              // dark luxury
   ];
-  const block = (w, h, d) => {
+  const block = (w, h, d, y = h / 2) => {
     const geo = new THREE.BoxGeometry(w, h, d), uv = geo.attributes.uv;
     for (let i = 0; i < uv.count; i++) {
       const face = Math.floor(i / 4), across = (face < 2 ? d : w) / 9;
       if (face === 2 || face === 3) uv.setXY(i, .002, .002); else uv.setXY(i, uv.getX(i) * across, uv.getY(i) * h / 36);
     }
+    geo.translate(0, y, 0);
     return geo;
   };
+  // Join many boxes into one geometry, so all the detail of a building type is one draw call.
+  const boxes = list => {
+    const pos = [], nor = [], idx = []; let off = 0;
+    for (const [w, h, d, x, y, z, tilt = 0] of list) {
+      const g = new THREE.BoxGeometry(w, h, d); if (tilt) g.rotateZ(tilt); g.translate(x, y, z);
+      pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+      for (const k of g.index.array) idx.push(k + off);
+      off += g.attributes.position.count; g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setIndex(idx);
+    return out;
+  };
   const roofMat = std(0x2a2d36, .8, .2), beacon = new THREE.MeshBasicMaterial({ color: 0xff3040 });
-  const shopTex = canvasTexture(512, 64, (g, w, h) => {
-    g.fillStyle = '#20222b'; g.fillRect(0, 0, w, h);
+  const trimMats = [std(0x7f93ab, .3, .85), std(0xd2c3ac, .85), std(0xe3e5e8, .7, .1), std(0xc9b9a2, .9), std(0xb8934e, .32, .9)];
+  const railMat = std(0x23262d, .45, .75), tankMat = std(0x6e5442, .9), plantMat = std(0x35602f, .95);
+  const awningMats = [0xb4202f, 0x1f6b52, 0x1d4e8f].map(c => std(c, .75));
+  const shopTex = canvasTexture(1024, 128, g => {
+    g.scale(2, 2); g.fillStyle = '#20222b'; g.fillRect(0, 0, 512, 64);
     const names = ['CAFE', 'MARKET', 'BOOKS', 'PIZZA', 'HOTEL', 'GYM'], colors = ['#ff5a6e', '#3fd8ff', '#ffd23a', '#5dffa0'];
     for (let i = 0; i < 4; i++) {
-      const x = i * 128; g.fillStyle = '#ffe2ae'; g.fillRect(x + 8, 28, 112, 32);
-      g.fillStyle = '#4a3b30'; for (let k = 1; k < 4; k++) g.fillRect(x + 8 + k * 28, 28, 3, 32);
+      const x = i * 128, glow = g.createLinearGradient(0, 28, 0, 60); glow.addColorStop(0, '#fff0cc'); glow.addColorStop(1, '#c58a4e');
+      g.fillStyle = glow; g.fillRect(x + 8, 28, 112, 32);
+      g.fillStyle = 'rgba(60,40,30,.55)'; for (let k = 0; k < 9; k++) g.fillRect(x + 12 + k * 12 + rand(0, 4), 60 - rand(5, 18), rand(5, 9), 18); // goods and people
+      g.fillStyle = '#2b2622'; for (let k = 0; k <= 4; k++) g.fillRect(x + 7 + k * 28, 28, 3, 32); g.fillRect(x + 8, 36, 112, 2);
       g.fillStyle = colors[i]; g.font = '800 19px sans-serif'; g.textAlign = 'center'; g.fillText(names[(i * 3 + 1) % names.length], x + 64, 20);
     }
   });
-  const shopMat = std(0xffffff, .5, .2, { map: shopTex, emissive: 0xffffff, emissiveMap: shopTex, emissiveIntensity: .55 });
+  const shopMat = std(0xffffff, .3, .2, { map: shopTex, emissive: 0xffffff, emissiveMap: shopTex, emissiveIntensity: .5 });
   const sides = (n, make) => spread(n * 2, i => make(i % 2 ? 1 : -1, Math.floor(i / 2), i));
+  // Ledges, pilasters, balconies and roof furniture. The road side of every building is its -x face.
+  function detail(w, h, d, style, shops) {
+    const trim = [], rail = [], plants = [], x0 = -w / 2, floors = Math.round(h / 3), base = shops ? 3.6 : 0;
+    const band = (y, t, out) => trim.push([w + out * 2, t, d + out * 2, 0, y, 0]);
+    // cornice and parapet
+    band(h - .15, .45, .35);
+    for (const x of [-w / 2, w / 2]) trim.push([.25, .9, d + .25, x, h + .45, 0]);
+    for (const z of [-d / 2, d / 2]) trim.push([w + .25, .9, .25, 0, h + .45, z]);
+    if (style === 0 || style === 4) { // towers: vertical fins
+      for (let z = -d / 2; z <= d / 2 + .01; z += d / Math.round(d / 2.25)) for (const x of [-w / 2, w / 2]) trim.push([.4, h - base, .14, x, (h + base) / 2, z]);
+      for (let x = -w / 2; x <= w / 2 + .01; x += w / Math.round(w / 2.25)) for (const z of [-d / 2, d / 2]) trim.push([.14, h - base, .4, x, (h + base) / 2, z]);
+      for (let y = 18; y < h - 4; y += 15) band(y, .35, .25);
+    } else {
+      for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) trim.push([.6, h, .6, x, h / 2, z]); // corner pilasters
+      for (let f = 1; f < floors; f += style === 2 ? 1 : 3) if (f * 3 > base) band(f * 3, style === 2 ? .2 : .28, style === 2 ? .3 : .18);
+    }
+    if (style === 1 || style === 3) { // balconies with railings, some with plants
+      const cols = style === 1 ? 5 : 4, col = 9 / cols, count = Math.floor(d / col);
+      for (let f = 2; f < floors - 1; f++) for (let c = (f % 2); c < count; c += 2) {
+        const z = -d / 2 + (c + .5) * col, y = f * 3 + .12, bw = col * .94;
+        trim.push([1.1, .16, bw, x0 - .55, y, z]);
+        rail.push([.06, .07, bw, x0 - 1.06, y + 1.02, z], [1.06, .07, .06, x0 - .55, y + 1.02, z - bw / 2], [1.06, .07, .06, x0 - .55, y + 1.02, z + bw / 2]);
+        for (let k = 0; k <= 5; k++) rail.push([.04, .95, .04, x0 - 1.06, y + .54, z - bw / 2 + k * bw / 5]);
+        if ((f * 7 + c * 3) % 5 === 0) plants.push([.3, .42, bw * .7, x0 - .8, y + .3, z]);
+      }
+    } else if (style === 2) for (let f = 2; f < floors; f += 2) for (let z = -d / 2 + 1.5; z < d / 2 - 1; z += 4.5) rail.push([.5, .55, .9, x0 - .26, f * 3 + .55, z]); // AC units
+    // roof: stair room, plant units and pipes
+    const roof = [[w * .36, 2.4, d * .3, w * .2, h + 1.2, d * .2], [1.5, .9, 2.1, -w * .22, h + .45, -d * .24], [1.5, .9, 1.5, -w * .22, h + .45, d * .02], [.18, 1.6, .18, -w * .3, h + .8, d * .3], [w * .5, .18, .18, -w * .05, h + .35, d * .34]];
+    return { trim: boxes(trim), rail: rail.length && boxes(rail), plants: plants.length && boxes(plants), roof: boxes(roof) };
+  }
   function district(items, shapes, shops) {
     shapes.forEach(([w, h, d, mat], t) => {
-      const list = items.filter(it => it.type === t);
-      instanced(block(w, h, d), facades[mat], list.map(it => ({ ...it, y: h / 2 })));
-      instanced(new THREE.BoxGeometry(w + .5, .5, d + .5), roofMat, list.map(it => ({ ...it, y: h + .25 })));
-      instanced(new THREE.BoxGeometry(w * .45, 1.8, d * .4), roofMat, list.map(it => ({ ...it, y: h + 1.4 })));
-      if (h > 26) {
-        instanced(new THREE.CylinderGeometry(.06, .1, 6, 6), roofMat, list.map(it => ({ ...it, y: h + 5 })));
-        instanced(new THREE.SphereGeometry(.28, 8, 6), beacon, list.map(it => ({ ...it, y: h + 8.1 })));
+      const list = items.filter(it => it.type === t), ground = list.map(it => ({ ...it, y: 0 }));
+      instanced(block(w, h, d, 0), facades[mat], list.map(it => ({ ...it, y: h / 2 })));
+      const parts = detail(w, h, d, mat, shops);
+      instanced(parts.trim, trimMats[mat], ground);
+      if (parts.rail) instanced(parts.rail, railMat, ground);
+      if (parts.plants) instanced(parts.plants, plantMat, ground);
+      instanced(parts.roof, roofMat, ground);
+      if ((mat === 1 || mat === 3) && h < 26) { // water tank on stilts
+        instanced(new THREE.CylinderGeometry(1.2, 1.2, 2, 14), tankMat, list.map(it => ({ ...it, y: h + 2.4 })));
+        instanced(new THREE.ConeGeometry(1.35, .7, 14), roofMat, list.map(it => ({ ...it, y: h + 3.75 })));
+        instanced(boxes([[.14, 1.4, .14, -.8, 0, -.8], [.14, 1.4, .14, .8, 0, -.8], [.14, 1.4, .14, -.8, 0, .8], [.14, 1.4, .14, .8, 0, .8]]), railMat, list.map(it => ({ ...it, y: h + .7 })));
       }
-      if (shops) instanced(new THREE.BoxGeometry(w + .3, 3.4, d + .3), shopMat, list.map(it => ({ ...it, y: 1.7 })));
+      if (h > 26) { // set-back crown with mast
+        instanced(block(w * .66, 7.5, d * .66, 0), facades[mat], list.map(it => ({ ...it, y: h + 3.75 })));
+        instanced(boxes([[w * .66 + .5, .4, d * .66 + .5, 0, 0, 0], [w * .3, 1.6, d * .3, 0, 1, 0]]), trimMats[mat], list.map(it => ({ ...it, y: h + 7.7 })));
+        instanced(new THREE.CylinderGeometry(.06, .14, 8, 6), roofMat, list.map(it => ({ ...it, y: h + 13.5 })));
+        instanced(new THREE.SphereGeometry(.28, 8, 6), beacon, list.map(it => ({ ...it, y: h + 17.6 })));
+      }
+      if (shops) {
+        instanced(new THREE.BoxGeometry(w + .3, 3.4, d + .3), shopMat, list.map(it => ({ ...it, y: 1.7 })));
+        const front = -w / 2 - .15, stripes = [];
+        for (let z = -d / 2 + 1.4; z < d / 2 - 1; z += 2.8) stripes.push([1.35, .09, 2.3, front - .6, 3.05, z, .34]);
+        instanced(boxes(stripes), awningMats[t % 3], ground);
+        instanced(boxes([[.5, .35, d + .7, front - .1, 3.6, 0], [.4, 3.5, .4, front, 1.75, -d / 2], [.4, 3.5, .4, front, 1.75, d / 2]]), trimMats[mat], ground);
+      }
     });
   }
-  district(sides(24, (side, j, i) => ({ s: j * (SPAN / 24) + (side > 0 ? 8 : 0), lat: side * rand(W + 18, W + 21), k: 1, r: 0, type: (i * 7 + j) % 4 })),
-    [[9, 16, 11, 1], [10, 28, 11, 2], [10, 11, 13, 3], [9, 22, 10, 0]], true);
-  district(sides(16, (side, j, i) => ({ s: j * (SPAN / 16) + rand(0, 8), lat: side * rand(W + 38, W + 62), k: 1, r: 0, type: (i * 5 + j) % 3 })),
-    [[12, 44, 12, 0], [14, 34, 12, 4], [10, 56, 10, 0]], false);
+  const face = side => side > 0 ? 0 : Math.PI;
+  district(sides(24, (side, j, i) => ({ s: j * (SPAN / 24) + (side > 0 ? 8 : 0), lat: side * rand(W + 18, W + 21), k: 1, r: face(side), type: (i * 7 + j) % 4 })),
+    [[9, 16, 11, 1], [10, 27, 11, 2], [10, 12, 13, 3], [9, 21, 10, 3]], true);
+  district(sides(16, (side, j, i) => ({ s: j * (SPAN / 16) + rand(0, 8), lat: side * rand(W + 38, W + 62), k: 1, r: face(side), type: (i * 5 + j) % 3 })),
+    [[12, 45, 12, 0], [14, 33, 12, 4], [10, 57, 10, 0]], false);
 
   // Billboards beside the road, turned towards the driver.
   ['APEX MOTORS', 'NITRO ENERGY', 'CITY GRAND PRIX', 'SPEED ZONE'].forEach((text, i) => {
@@ -393,16 +478,16 @@ export function createWorld(THREE, scene, renderer) {
   const shadowTexture = canvasTexture(64, 128, g => { g.filter = 'blur(7px)'; g.fillStyle = '#000'; g.fillRect(12, 14, 40, 100); });
   const beamTexture = canvasTexture(64, 128, g => { const r = g.createLinearGradient(0, 128, 0, 0); r.addColorStop(0, '#fff9'); r.addColorStop(1, '#fff0'); g.filter = 'blur(5px)'; g.fillStyle = r; g.beginPath(); g.moveTo(22, 128); g.lineTo(42, 128); g.lineTo(60, 4); g.lineTo(4, 4); g.fill(); });
   // Brake lights, nitro flames and headlight beam for the racing car.
-  function addEffects(car, z0, z1) {
+  function addEffects(car, z0, z1, flameX = [-.38, -.18, .18, .38], flameY = .5) {
     const additive = (color, opacity, extra) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...extra });
     const brakes = [-.6, 0, .6].map(x => glow(0xff1020, x ? 1.5 : 1, x, .82, z1 + .12));
-    const flames = [-.38, -.18, .18, .38].map(x => {
+    const flames = flameX.map(x => {
       const flame = new THREE.Group();
       for (const [radius, length, color] of [[.09, .9, 0x2a7bff], [.045, .5, 0xdff4ff]]) {
         const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, length, 12, 1, true), additive(color, .85));
         cone.rotation.x = Math.PI / 2; cone.position.z = length / 2; flame.add(cone);
       }
-      flame.position.set(x, .5, z1 + .11); return flame;
+      flame.position.set(x, flameY, z1 + .11); return flame;
     });
     const beam = new THREE.Mesh(new THREE.PlaneGeometry(5, 11), additive(0xfff1cf, .35, { map: beamTexture }));
     beam.rotation.x = -Math.PI / 2; beam.position.set(0, .05, z0 - 5.5);
@@ -430,6 +515,42 @@ export function createWorld(THREE, scene, renderer) {
     const rearZ = st.body[st.body.length - 1][0], belt = st.body[st.body.length - 1][3];
     for (const x of [-.52, .52]) car.add(glow(0xff2030, .8, x, belt - .1, rearZ + .08));
     if (st.racing) addEffects(car, st.body[0][0], rearZ);
+    return car;
+  }
+
+  // The three detailed, textured APEX cars (js/showcars.js). Built once per car, then shared.
+  const showCache = {};
+  function showAssets(id) {
+    const textures = {}, mats = {};
+    for (const [name, [w, h]] of Object.entries(TEXTURE_SIZE)) textures[name] = canvasTexture(w, h, g => drawTexture(name, id, g));
+    for (const [name, s] of Object.entries(materialSpecs(id))) {
+      const opts = { color: s.color, roughness: s.rough, metalness: s.metal, side: THREE.DoubleSide, map: s.map ? textures[s.map] : null };
+      if (s.emissive) Object.assign(opts, { emissive: new THREE.Color(s.emissive), emissiveIntensity: s.glow });
+      if (s.opacity) Object.assign(opts, { transparent: true, opacity: s.opacity });
+      mats[name] = s.coat ? new THREE.MeshPhysicalMaterial({ ...opts, clearcoat: s.coat, clearcoatRoughness: .05, envMapIntensity: 1.6 }) : new THREE.MeshStandardMaterial(opts);
+    }
+    const geo = parts => Object.entries(parts).map(([n, p]) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(p.positions, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.uvs, 2));
+      g.setIndex(p.indices); g.computeVertexNormals(); return [n, g];
+    });
+    const built = buildShowcar(id);
+    return { mats, body: geo(built.parts), wheel: geo(built.wheel), caliper: geo(buildCaliper(SHOWCARS[id].wheelR)), z0: built.z0, z1: built.z1 };
+  }
+  function makeShowcar(id) {
+    const st = SHOWCARS[id], a = showCache[id] ||= showAssets(id), car = new THREE.Group();
+    const add = (parent, list) => { for (const [n, g] of list) { const m = new THREE.Mesh(g, a.mats[n]); m.castShadow = true; parent.add(m); } };
+    add(car, a.body);
+    car.userData.wheels = [];
+    for (const x of [-1, 1]) for (const z of st.wheelZ) {
+      const holder = new THREE.Group(), spin = new THREE.Group();
+      holder.position.set(x * st.track, st.wheelR, z); holder.rotation.y = x < 0 ? Math.PI : 0;
+      add(spin, a.wheel); add(holder, a.caliper); holder.add(spin); car.add(holder); car.userData.wheels.push({ spin, dir: x });
+    }
+    const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 5.6), new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true, opacity: .55, depthWrite: false }));
+    blob.rotation.x = -Math.PI / 2; blob.position.y = .03; car.add(blob);
+    for (const x of [-.55, .55]) car.add(glow(0xff2030, .7, x, .72, a.z1 + .08));
+    addEffects(car, a.z0, a.z1, st.mid ? [-.1, .1] : [-.63, -.46, .46, .63], st.mid ? .5 : .4);
     return car;
   }
 
@@ -520,5 +641,5 @@ export function createWorld(THREE, scene, renderer) {
     renderer.toneMappingExposure = l.exposure;
   }
   applyLevel(); addEventListener('levelchange', applyLevel);
-  return { update, makeCar, collect, hitTree, emitDust, glow, horizon, sun };
+  return { update, makeCar, makeShowcar, collect, hitTree, emitDust, glow, horizon, sun };
 }

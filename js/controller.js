@@ -82,8 +82,8 @@ function showLobby(data){
   $('ready').textContent=data.ready?'Ready ✓ (waiting)':'Ready';$('ready').classList.toggle('on',data.ready);
 }
 function pick(car,color){if(conn?.open){conn.send({type:'pick',car,color});vibrate(20);}}
-$('car-prev').onclick=()=>lobby&&pick((lobby.car+4)%5,lobby.color);
-$('car-next').onclick=()=>lobby&&pick((lobby.car+1)%5,lobby.color);
+$('car-prev').onclick=()=>lobby&&pick((lobby.car+(lobby.count||5)-1)%(lobby.count||5),lobby.color);
+$('car-next').onclick=()=>lobby&&pick((lobby.car+1)%(lobby.count||5),lobby.color);
 $('ready').onclick=()=>{if(lobby&&conn?.open){conn.send({type:'ready',ready:!lobby.ready});vibrate(30);}};
 const BUSY={'seat-taken':'Another phone is already driving this car','one-phone-one-car':'One phone can drive only one car. Use another phone for the other car','wrong-link':'Wrong QR code. Scan the code on the game screen again'};
 function onData(data){
