@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#1d2c49"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="css/controller.css">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>APEX Remote</title></head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -18,6 +19,7 @@
 
   <button class="round sound" id="sound" type="button" aria-label="Sound and vibration on or off"><svg viewBox="0 0 48 48" fill="#fff"><path d="M8 19h8l10-8v26l-10-8H8z"/><path d="M31 17a10 10 0 0 1 0 14M36 12a17 17 0 0 1 0 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path class="x" d="M30 15l14 18M44 15L30 33" stroke="#ff4a5c" stroke-width="4" stroke-linecap="round"/></svg></button>
 
+  <button class="round lock" id="lock" type="button" aria-label="Lock remote rotation" aria-pressed="false"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><rect x="11" y="22" width="26" height="19" rx="4" fill="#fff" stroke="none"/><path class="open" d="M16 22v-7a8 8 0 0 1 15.5-2.5"/><path class="shut" d="M16 22v-7a8 8 0 0 1 16 0v7"/></svg><span>LOCK</span></button>
   <button class="round nitro" data-control="nitro" type="button" aria-label="Nitro"><svg viewBox="0 0 48 48"><g transform="rotate(45 24 24)" fill="#ffe11a"><rect x="16" y="14" width="16" height="30" rx="7"/><rect x="21" y="8" width="6" height="7"/><rect x="17" y="4" width="14" height="4" rx="2"/><path d="M20 36V23h3l3 7v-7h3v13h-3l-3-7v7z" fill="#41444c"/></g></svg></button>
 
   <div class="arrows" id="arrows">
@@ -56,7 +58,7 @@
 
   <div class="notice" id="notice" role="alert" hidden></div>
   <div class="offline" id="offline" role="status" aria-label="Not connected"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M20 28l-5 5a7 7 0 0 1-10-10l7-7a7 7 0 0 1 9-1M28 20l5-5a7 7 0 0 1 10 10l-7 7a7 7 0 0 1-9 1M7 7l34 34"/></svg></div>
-  <div class="rotate" aria-label="Rotate your phone"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="8" width="20" height="32" rx="4"/><path d="M7 30a19 19 0 0 0 8 12M15 36v6H9M41 18a19 19 0 0 0-8-12M33 12V6h6"/></svg></div>
+  <div class="rotate" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="8" width="20" height="32" rx="4"/><path d="M7 30a19 19 0 0 0 8 12M15 36v6H9M41 18a19 19 0 0 0-8-12M33 12V6h6"/></svg></div>
 </main>
 <script src="js/peerconfig.js"></script><script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" onerror="apexPeerFallback()"></script><script src="js/controller.js"></script>
 </body></html>

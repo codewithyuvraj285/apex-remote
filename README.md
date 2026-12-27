@@ -19,18 +19,19 @@ Open `http://localhost:8080` on the laptop. For phone pairing on the same Wi-Fi,
 1. Open the game on a laptop, choose **Connect phone** and scan the QR code.
 2. Start the race from the laptop or the phone (accelerator = OK, left/right = move highlight, brake = back).
 3. Phone: arrows, steering wheel or slide steering (the steering icon cycles through the three; slide = finger position is the steering). Portrait phones/iPhones with rotation lock work too: the pad turns sideways by itself. One phone controls one car only. The phone vibrates (Android) and plays engine, nitro, skid and crash sounds from its own speaker; the speaker icon turns both off, nitro, handbrake, brake, accelerator, camera, pause. A restart button appears when paused or when the race ends.
-4. Race 3.6 km with three checkpoints.
+4. Race 6 km with three checkpoints.
+5. Remote lock: the padlock button on the phone keeps the controls fixed to the phone, even if the phone is rotated. Tap again to unlock.
 
 Keyboard: `A/D` or arrows to steer, `W/↑` accelerate, `S/↓` brake, `Shift` nitro, `Space` handbrake, `C` camera, `P`/`Esc` pause.
 
-## 2 players (split screen)
+## 2 or 3 players (split screen)
 
-1. On the laptop, open the game and choose **2 Players** (no phone needs to be connected first).
-2. Player 1 scans the left QR code, Player 2 scans the right one. Each needs their own phone.
-3. On each phone choose a car and colour, then press **Ready**. The race starts when both are ready.
-4. First to 3.6 km wins. Traffic hits slow you down instead of ending the race. The other player gets 30 seconds to finish.
+1. On the laptop, open the game and choose **2 Players** or **3 Players** (no phone needs to be connected first).
+2. Each player scans their own QR code with their own phone.
+3. On each phone choose a car and colour, then press **Ready**. The race starts when everyone is ready.
+4. First to 6 km wins. Traffic hits slow you down instead of ending the race. The others get 40 seconds to finish.
 
-Keyboard during a race: Player 1 `WASD` + `Shift` + `Space`; Player 2 arrows + `Enter` + `/`.
+Keyboard during a race: Player 1 `WASD` + `Shift` + `Space`; Player 2 arrows + `Enter` + `/`; Player 3 `IJKL` + `U` + `O`.
 
 Code: `versus.html`, `js/versus.js`, `css/versus.css`.
 
