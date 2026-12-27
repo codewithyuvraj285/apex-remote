@@ -51,3 +51,4 @@ h2{margin:0 0 4px;font-size:22px;font-weight:800}
 .loading-track{width:min(320px,70vw);height:5px;border-radius:5px;background:#ffffff1c;overflow:hidden}
 .loading-track i{display:block;width:0;height:100%;background:linear-gradient(90deg,#b90d28,#ff6a7a);transition:width .25s}
 @media(max-width:700px){.dash{right:10px;bottom:10px;width:118px;padding:9px 12px}.speed strong{font-size:28px}.sound{left:10px;bottom:10px}.pause{left:56px;bottom:10px}}
+.meter.hp i{background:linear-gradient(90deg,#ff3148,#3ddc84)}
