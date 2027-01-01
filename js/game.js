@@ -89,7 +89,7 @@ let gmcModel = null, carChoice = 'vesta', carShown = '';
 try { carChoice = localStorage.getItem('apex-car') || carChoice; } catch {}
 const carSelect = document.createElement('select');
 carSelect.setAttribute('aria-label', 'Car');
-carSelect.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:64px;z-index:20;padding:10px 16px;font:700 16px sans-serif;color:#fff;background:#101827;border:2px solid #ff3045;border-radius:8px;pointer-events:auto';
+carSelect.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:4rem;z-index:20;padding:0.625rem 1rem;font:700 1rem sans-serif;color:#fff;background:#101827;border:2px solid #ff3045;border-radius:0.5rem;pointer-events:auto';
 for (const [id, name] of [['vesta', 'Apex Vesta'], ['riviera', 'Apex Riviera Open'], ['marauder', 'Apex Marauder'], ['gmc', 'GMC Sierra']]) carSelect.add(new Option(name, id, false, id === carChoice));
 if (carSelect.selectedIndex < 0) carSelect.selectedIndex = 0;
 carChoice = carSelect.value;
@@ -511,7 +511,7 @@ function hud(rpm) {
   coinEl.hidden = $('hud').hidden; coinEl.textContent = '\u25CF ' + (state.coins || 0);
 }
 const coinEl = Object.assign(document.createElement('div'), { hidden: true });
-coinEl.style.cssText = 'position:absolute;top:70px;right:16px;z-index:15;font:800 20px sans-serif;color:#ffc933;text-shadow:0 2px 6px #000';
+coinEl.style.cssText = 'position:absolute;top:4.375rem;right:1rem;z-index:15;font:800 1.25rem sans-serif;color:#ffc933;text-shadow:0 2px 0.375rem #000';
 document.body.append(coinEl);
 function sendTelemetry() {
   const now = performance.now();

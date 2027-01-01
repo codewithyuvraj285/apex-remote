@@ -11,7 +11,7 @@ const host = document.querySelector('#start-screen, #lobby');
 if (host) {
   const picker = document.createElement('select');
   picker.setAttribute('aria-label', 'Level');
-  picker.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:12px;z-index:20;padding:10px 16px;font:700 16px sans-serif;color:#fff;background:#101827;border:2px solid #ff3045;border-radius:8px;pointer-events:auto';
+  picker.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:0.75rem;z-index:20;padding:0.625rem 1rem;font:700 1rem sans-serif;color:#fff;background:#101827;border:2px solid #ff3045;border-radius:0.5rem;pointer-events:auto';
   for (const [key, l] of Object.entries(LEVELS)) picker.add(new Option(l.name, key, false, key === id));
   picker.onchange = () => { id = picker.value; try { localStorage.setItem('apex-level', id); } catch {} dispatchEvent(new Event('levelchange')); };
   host.append(picker);
