@@ -13,5 +13,3 @@ window.APEX_PEER = {
     iceCandidatePoolSize: 4
   }
 };
-// PeerJS is loaded from unpkg; if that CDN is blocked, load it from jsDelivr instead.
-window.apexPeerFallback = () => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'; document.head.appendChild(s); };

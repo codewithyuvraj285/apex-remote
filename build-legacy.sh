@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
-npm install --prefix "$tmp" --no-save --silent esbuild@0.24.0 three@0.160.0
+npm install --prefix "$tmp" --no-save --silent esbuild@0.24.0 three@0.160.0 peerjs@1.5.4
 cat > "$tmp/build.cjs" <<'JS'
 const esbuild = require('esbuild'), path = require('path');
 const three = path.join(__dirname, 'node_modules/three');
@@ -19,4 +19,7 @@ esbuild.build({
 }).catch(() => process.exit(1));
 JS
 node "$tmp/build.cjs"
+# PeerJS ships modern syntax that old TV browsers cannot parse, so build our own copy.
+echo "import {Peer} from 'peerjs'; window.Peer = Peer;" > "$tmp/peer.js"
+"$tmp/node_modules/.bin/esbuild" "$tmp/peer.js" --bundle --format=iife --target=chrome61 --minify --log-level=warning --outfile=js/vendor/peerjs.min.js
 rm -rf "$tmp"

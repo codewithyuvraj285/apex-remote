@@ -29,6 +29,16 @@
   if (!Array.prototype.at) Object.defineProperty(Array.prototype, 'at', { configurable: true, writable: true, value: at });
   if (!window.globalThis) window.globalThis = window;
 
+  if (window.Blob && !Blob.prototype.arrayBuffer) Blob.prototype.arrayBuffer = function () {
+    var blob = this;
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { resolve(r.result); };
+      r.onerror = function () { reject(r.error); };
+      r.readAsArrayBuffer(blob);
+    });
+  };
+
   // 4. Modern browsers run the source modules; older ones run the pre-built bundle.
   var page = document.currentScript.getAttribute('data-page');
   var modern = window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap');
