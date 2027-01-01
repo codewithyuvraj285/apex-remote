@@ -16,7 +16,7 @@ const state = {
   mode: 'menu', modeTime: 0, speed: 0, s: 0, lat: 0, latVel: 0, steer: 0, nitro: 100, buttons: {}, remote: {},
   traffic: [], spawn: 0, time: 0, checkpoint: 1, cameraMode: 0, shot: null, shotCooldown: 0, lastShot: '', shake: 0,
   hp: 100, hitCd: 0, wreck: null,
-  menuFocus: -1, menuNavAt: 0, confirmWasDown: true, backWasDown: true
+  menuFocus: -1, tapped: {}, menuNavAt: 0, confirmWasDown: true, backWasDown: true
 };
 
 // ---------- loading ----------
@@ -34,10 +34,11 @@ async function init() {
   ]);
   THREE = three; GLTFLoader = loader.GLTFLoader;
   setLoadProgress(15, 'Building track');
+  await new Promise(done => setTimeout(done, 60)); // let the TV paint the progress bar first
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, .1, 1500);
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer = new THREE.WebGLRenderer({ antialias: !window.APEX_LITE, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = !window.APEX_LITE; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
   $('game-root').replaceChildren(renderer.domElement);
   resize();
@@ -50,7 +51,7 @@ async function init() {
     return { mesh, color: paints[i % paints.length], active: false, s: 0, lat: 0, passed: false, wreck: null };
   });
   player = new THREE.Group(); scene.add(player);
-  await loadTruck();
+  if (carChoice === 'gmc') await loadTruck(); // 6 MB model: only when that car is picked
   setLoadProgress(100, 'Ready');
   window.addEventListener('resize', resize);
   animate();
@@ -115,7 +116,7 @@ function addTruckLights() {
 }
 function resize() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 700 ? 1.25 : 1.6));
+  renderer.setPixelRatio(window.APEX_LITE ? Math.min(1, 960 / innerWidth) : Math.min(devicePixelRatio, innerWidth < 700 ? 1.25 : 1.6));
   renderer.setSize(innerWidth, innerHeight);
 }
 
@@ -141,6 +142,11 @@ async function startGame() {
       try { await engineLoading; } catch { return; } finally { $('pair-panel').hidden = true; }
       $('loading-screen').hidden = true;
     } else return;
+  }
+  if (carChoice === 'gmc' && !gmcModel) {
+    $('loading-screen').hidden = false;
+    try { await loadTruck(); } catch (e) { console.error(e); carChoice = carSelect.value = 'vesta'; }
+    $('loading-screen').hidden = true;
   }
   applyCar();
   resetRace();
@@ -172,7 +178,7 @@ function banner(text, seconds = 1) { $('banner').textContent = text; bannerTimer
 // ---------- input ----------
 function inputs() {
   const k = state.buttons, r = state.remote;
-  const any = name => !!(k[name] || r[name]);
+  const any = name => !!(k[name] || r[name] || state.tapped[name]);
   const left = any('left'), right = any('right');
   const analog = clamp(Number(r.steer) || 0, -1, 1);
   return { left, right, accelerate: any('accelerate'), brake: any('brake'), nitro: any('nitro'), handbrake: any('handbrake'), steer: analog || (right ? 1 : 0) - (left ? 1 : 0) };
@@ -216,7 +222,11 @@ function setupLink() {
     $('pair-message').textContent = connected ? 'Phone connected' : status === 'ready' ? 'Scan with your phone' : 'Connection problem. Refresh to retry.';
     if (connected) $('pair-panel').hidden = true;
     if (status !== 'connected') { state.remote = {}; if (state.mode === 'playing') pauseGame(); }
-  }, buttons => { state.remote = buttons; }, command);
+  }, buttons => {
+    // Remember quick taps until the next frame, so a slow TV does not miss them.
+    for (const name in buttons) if (buttons[name] === true && !state.remote[name]) state.tapped[name] = true;
+    state.remote = buttons;
+  }, command);
   link.startHost().then(id => {
     const base = location.href.split(/[?#]/)[0].replace(/[^/]*$/, '');
     controllerUrl = base + 'controller.html?peer=' + encodeURIComponent(id);
@@ -229,14 +239,18 @@ function remoteMenu() {
   const b = inputs();
   const cardsUp = !['playing', 'countdown'].includes(state.mode);
   const panel = !$('pair-panel').hidden;
-  const list = !cardsUp ? [] : [...document.querySelectorAll(panel ? '#pair-panel button' : '.screen-layer:not([hidden]) button')];
+  const list = !cardsUp ? [] : [...document.querySelectorAll(panel ? '#pair-panel button' : '.screen-layer:not([hidden]) button, .screen-layer:not([hidden]) a, .screen-layer:not([hidden]) select')];
   document.querySelectorAll('.remote-focus').forEach(el => el.classList.remove('remote-focus'));
   if (list.length && linked()) {
     state.menuFocus = clamp(state.menuFocus, 0, list.length - 1);
     const now = performance.now();
     if ((b.left || b.right) && now - state.menuNavAt > 260) { state.menuFocus = (state.menuFocus + (b.right ? 1 : -1) + list.length) % list.length; state.menuNavAt = now; }
     list[state.menuFocus].classList.add('remote-focus');
-    if (b.accelerate && !state.confirmWasDown) list[state.menuFocus].click();
+    if (b.accelerate && !state.confirmWasDown) {
+      const el = list[state.menuFocus];
+      if (el.tagName === 'SELECT') { el.selectedIndex = (el.selectedIndex + 1) % el.options.length; el.dispatchEvent(new Event('change')); } // OK = next car / level
+      else el.click();
+    }
     else if (b.brake && !state.backWasDown) { if (panel) $('close-pair').click(); else if (state.mode === 'paused') resumeGame(); else if (state.cardShown) mainMenu(); }
   }
   state.confirmWasDown = b.accelerate; state.backWasDown = b.brake;
@@ -521,12 +535,13 @@ function sendTelemetry() {
 }
 function animate() {
   requestAnimationFrame(animate);
-  update(Math.min(clock.getDelta(), .05));
+  update(Math.min(clock.getDelta(), .1));
+  state.tapped = {};
   sendTelemetry();
   renderer.render(scene, camera);
 }
 // Before the 3D engine loads, the phone can still drive the menus.
-setInterval(() => { if (!engineReady) { remoteMenu(); sendTelemetry(); } }, 60);
+setInterval(() => { if (!engineReady) { remoteMenu(); state.tapped = {}; sendTelemetry(); } }, 60);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 bindUI();
 setupLink();

@@ -43,6 +43,9 @@
   var page = document.currentScript.getAttribute('data-page');
   var modern = window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap');
   var forced = /[?&]legacy=1/.test(location.search);
+  // TV chips are weak: old browsers and TV browsers get the light graphics mode. ?hd=1 forces full quality, ?lite=1 forces light.
+  var tv = /TV|AFT|BRAVIA|Web0S|Tizen|HbbTV/i.test(navigator.userAgent);
+  window.APEX_LITE = /[?&]lite=1/.test(location.search) || (!/[?&]hd=1/.test(location.search) && (tv || !modern));
   var s = document.createElement('script');
   if (modern && !forced) { s.type = 'module'; s.src = 'js/' + page + '.js'; }
   else s.src = 'js/legacy/' + page + '.js';

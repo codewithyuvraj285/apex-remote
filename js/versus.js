@@ -21,7 +21,7 @@ let THREE, scene, renderer, clock, world, fx3d, gmcModel = null, PAINTS = [], pe
 const race = { mode: 'loading', modeTime: 0, time: 0, count: 0, traffic: [], firstFinish: null };
 
 const players = Array.from({ length: COUNT }, (_, i) => i).map(i => ({
-  i, conn: null, deviceId: null, lastSeen: 0, url: '', remote: {}, keys: {},
+  i, conn: null, deviceId: null, lastSeen: 0, url: '', remote: {}, keys: {}, tapped: {},
   car: i, color: [0, 1, 5][i], ready: false, mesh: null, frame: new RoadFrame(), camera: null,
   camPos: { x: 0, y: 3, z: 8 }, camAim: { x: 0, y: 1, z: -8 }, camSnap: true, cameraMode: 0, ui: {}
 }));
@@ -94,7 +94,11 @@ function lost(p, conn) {
 }
 function onData(p, data) {
   p.lastSeen = performance.now();
-  if (data.type === 'input') p.remote = data.buttons || {};
+  if (data.type === 'input') {
+    const next = data.buttons || {};
+    for (const name in next) if (next[name] === true && !p.remote[name]) p.tapped[name] = true; // keep quick taps on slow TVs
+    p.remote = next;
+  }
   else if (data.type === 'pick' && race.mode === 'lobby') {
     const car = Math.trunc(data.car), color = Math.trunc(data.color);
     if (!CARS[car] || PAINTS[color] === undefined) return;
@@ -222,8 +226,8 @@ async function init() {
   THREE = three; PAINTS = worldModule.PAINTS;
   setLoad(15, 'Building track');
   scene = new THREE.Scene();
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer = new THREE.WebGLRenderer({ antialias: !window.APEX_LITE, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = !window.APEX_LITE; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
   $('game-root').replaceChildren(renderer.domElement);
   world = worldModule.createWorld(THREE, scene, renderer);
@@ -234,7 +238,7 @@ async function init() {
     return { mesh, color: PAINTS[i % PAINTS.length], active: false, s: 0, lat: 0, wreck: null };
   });
   for (const p of players) p.camera = new THREE.PerspectiveCamera(58, 1, .1, 1500);
-  gmcModel = await loadGmc(loader.GLTFLoader);
+  gmcModel = window.APEX_LITE ? null : await loadGmc(loader.GLTFLoader); // 6 MB model is too heavy for a TV
   if (!gmcModel) CARS.find(c => c.id === 'gmc').name = 'GMC (basic model)';
   players.forEach(buildCar);
   if (COUNT === 3) $('views').insertAdjacentHTML('beforeend', '<div class="board"><h3>STANDINGS</h3><ol id="board"></ol></div>');
@@ -244,7 +248,7 @@ async function init() {
   toLobby(); startHost(); animate();
 }
 function resize() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, COUNT === 3 ? 1.1 : 1.25));
+  renderer.setPixelRatio(window.APEX_LITE ? Math.min(1, 960 / innerWidth) : Math.min(devicePixelRatio, COUNT === 3 ? 1.1 : 1.25));
   renderer.setSize(innerWidth, innerHeight);
 }
 
@@ -264,7 +268,7 @@ function addTraffic(s) {
   if (t) { fx3d.repair(t.mesh); Object.assign(t, { active: true, s, lat: LANES[Math.floor(Math.random() * LANES.length)], wreck: null }); }
 }
 function inputs(p) {
-  const any = name => !!(p.keys[name] || p.remote[name]);
+  const any = name => !!(p.keys[name] || p.remote[name] || p.tapped[name]);
   const left = any('left'), right = any('right');
   const analog = clamp(Number(p.remote.steer) || 0, -1, 1);
   return { accelerate: any('accelerate'), brake: any('brake'), nitro: any('nitro'), handbrake: any('handbrake'), steer: analog || (right ? 1 : 0) - (left ? 1 : 0) };
@@ -504,8 +508,9 @@ function telemetry() {
 }
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), .05);
+  const dt = Math.min(clock.getDelta(), .1);
   update(dt); draw(dt); hud(); telemetry();
+  for (const q of players) q.tapped = {};
   // One engine sound, following whoever is going faster.
   const p = players.reduce((a, b) => b.speed > a.speed ? b : a), b = inputs(p);
   audio.update({ car: CARS[p.car].id, active: ['countdown', 'playing'].includes(race.mode), speed: p.speed, throttle: b.accelerate, nitro: p.nitroOn, skid: b.handbrake ? 1 : 0, braking: b.brake, offRoad: Math.abs(p.lat) > ROAD_HALF });
